@@ -12,7 +12,7 @@ body {
   background: var(--black);
   color: var(--cream);
   font-family: system-ui, sans-serif;
-  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   justify-content: center;
 }
@@ -21,13 +21,33 @@ body {
   width: 100%;
   max-width: 420px;
   padding: 16px;
-  background:
-    linear-gradient(135deg, var(--red) 0%, var(--red) 18%, transparent 18%),
-    var(--black);
+  background: var(--black);   /* UIUX-002 §9: stray red triangle artifact removed */
+}
+
+/* UIUX-002 §1: one-screen mobile app frame — board flexes to fill remaining space */
+@media (max-width: 899px) {
+  body { min-height: 0; }
+  #frame {
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  /* UIUX-002 §6: visual order board -> feedback -> cards -> controls on mobile */
+  #stage-wrap { order: 1; }
+  #feedback-bar { order: 2; }
+  #lanes { order: 3; }
+  #controls { order: 4; }
+  #poster-head h1 { font-size: clamp(24px, 7vw, 32px); margin-bottom: 4px; }
+  #stage-wrap { flex: 0 1 auto; min-height: 0; margin-top: 8px; display: flex; flex-direction: column; overflow: hidden; }
+  #frame > #feedback-bar { order: 2; }
+  #stage-wrap #feedback-bar { order: 0; flex: 0 0 auto; }
+  #stage { height: min(46vh, calc(100dvh - 430px)); width: 100%; }
+  .panel { display: none; }   /* duplicate stats box removed on mobile (HUD already shows them) */
 }
 
 #poster-head h1 {
-  font-size: clamp(40px, 12vw, 64px);
+  font-size: clamp(28px, 7vw, 64px);
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--cream);
@@ -57,13 +77,15 @@ body {
 #hud button { border: none; cursor: pointer; }
 #hud button[aria-pressed="true"] { background: var(--cream); color: var(--ink-on-cream); }
 
-#legend {
-  margin-top: 8px;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--black);
-  background: var(--cream);
-  padding: 6px 10px;
+/* UIUX-002 §7: Russian label + small English gloss beneath */
+.label { display: inline-flex; flex-direction: column; line-height: 1.25; }
+.gloss { font-size: 11px; font-weight: 400; text-transform: none; letter-spacing: 0.02em; }
+body.no-english .gloss { display: none; }
+
+@media (max-width: 899px) {
+  #poster-head .subtitle { margin: 6px 0 6px; font-size: 13px; letter-spacing: 0.08em; }
+  #hud { gap: 4px; }
+  #hud span, #hud button { padding: 4px 7px; font-size: 12px; }
 }
 
 .panel {
@@ -89,6 +111,10 @@ body {
 
 #stage-wrap { margin-top: 12px; }
 
+/* UIUX-002 §2 QA assertion (CSS-level): board columns === card count, same grid template */
+#stage-wrap { --lanes: 3; }
+#stage { aspect-ratio: 3 / 4; max-height: calc(100dvh - 420px); width: auto; margin: 0 auto; }   /* UIUX-002 §1: board must fit above cards+controls on one screen */
+
 #stage {
   width: 100%;
   height: auto;
@@ -108,22 +134,12 @@ body {
   margin-top: 6px;
 }
 
-#explain {
-  min-height: 24px;
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--cream);
-  background: #2e2e2e;
-  padding: 6px 8px;
-  margin-top: 6px;
-}
+#explain { display: none; }   /* UIUX-002 §6: one bar only — the feedback bar */
 
-#pile-meter { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; font-weight: 700; }
-#meter-bars { display: flex; gap: 4px; flex: 1; }
-.meter-bar { flex: 1; height: 12px; background: #3a3a3a; border: 1px solid var(--red); }
-.meter-bar i { display: block; height: 100%; background: var(--red); width: 0; }
+#pile-meter { display: none; }
 
-#lanes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 8px; }
+#lanes { --lanes: 3; display: grid; grid-template-columns: repeat(var(--lanes), 1fr); gap: 6px; margin-top: 8px; }
+@media (min-width: 900px) { #lanes { --lanes: 5; } }
 
 .lane {
   background: var(--cream);
@@ -137,8 +153,8 @@ body {
   gap: 4px;
 }
 
-.lane .pronoun { font-size: 18px; font-weight: 700; }
-.lane .stem { font-size: 14px; font-weight: 700; text-transform: uppercase; }
+.lane .pronoun { font-size: 18px; font-weight: 700; text-transform: none; }   /* UIUX-002 §10 */
+.lane .stem { font-size: 14px; font-weight: 700; text-transform: none; }       /* UIUX-002 §10 */
 .lane .gloss, .gloss { color: #4c4335; font-size: 12px; }
 
 body.no-english .gloss { display: none; }
@@ -198,19 +214,28 @@ body.no-english .gloss { display: none; }
 @media (max-width: 390px) {
   #frame { padding: 10px; }
   #controls button { padding: 16px 0; }
-  #lanes { grid-template-columns: repeat(3, 1fr); }
-  .lane:nth-child(4), .lane:nth-child(5) { display: none; }
 }
 
 @media (min-width: 900px) {
   body { align-items: flex-start; }
   #frame { max-width: 1200px; display: grid; grid-template-columns: 240px minmax(360px, 640px) 240px; gap: 16px; }
   #poster-head { grid-column: 1 / -1; }
-  #legend { grid-column: 1 / -1; }
-  #panel-a { margin-top: 0; }
-  #panel-b { margin-top: 0; }
-  #stage-wrap { grid-column: 2; }
+  #stage-wrap { --lanes: 5; }
+  #stage { aspect-ratio: 5 / 4; height: auto; }
+  #panel-a { grid-column: 1; margin-top: 0; }
+  #panel-b { grid-column: 3; margin-top: 0; }
+  #stage-wrap, #feedback-bar { grid-column: 2; }
   #lanes, #controls, #gameover { grid-column: 2; }
+}
+
+/* UIUX-002 §8: cheat sheet wraps per pair, not mid-word */
+#cheatsheet .pair { display: flex; gap: 10px; margin-bottom: 4px; }
+#cheatsheet .pair span { white-space: nowrap; }
+
+.block-glyph {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 48px; height: 48px; background: var(--red); color: var(--ink-on-red);
+  font-size: 16px; font-weight: 700; margin-bottom: 6px;
 }
 
 @media (prefers-reduced-motion: reduce) {

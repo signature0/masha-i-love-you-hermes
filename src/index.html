@@ -12,37 +12,32 @@
     <h1>ПАДЕЖ</h1>
     <p class="subtitle">Прошедшее время</p>
     <div id="hud">
-      <span id="level-indicator">Уровень 1</span>
-      <span id="score-board">СЧЁТ <span id="score">0</span></span>
-      <span id="streak-board">СЕРИЯ <span id="streak">0</span></span>
-      <button id="beginner-toggle" type="button" aria-pressed="true" title="Показывать английские переводы">EN</button>
+      <span id="level-indicator"><span class="label">УРОВЕНЬ 1<span class="gloss">level 1</span></span></span>
+      <span id="score-board"><span class="label">СЧЁТ<span class="gloss">score</span></span> <span id="score">0</span></span>
+      <span id="streak-board"><span class="label">СЕРИЯ<span class="gloss">streak</span></span> <span id="streak">0</span></span>
+      <span id="pile-board"><span class="label">СТОПКА<span class="gloss">pile</span></span> <span id="pile-max">0/9</span></span>
+      <button id="beginner-toggle" type="button" aria-pressed="true" title="Показывать английские переводы">Hints: ON</button>
       <button id="sound-toggle" type="button" aria-pressed="false" title="Звук">🔇</button>
     </div>
   </header>
 
-  <div id="legend" aria-label="легенда: окончания по родам">он -л · она -ла · оно -ло · они -ли</div>
-
   <aside id="panel-a" class="panel">
-    <p>СЧЁТ <span id="score-a">0</span></p>
-    <p>УРОВЕНЬ 1</p>
-    <p>СЕРИЯ <span id="streak-a">0</span></p>
-    <p>СЛЕДУЮЩЕЕ ОКОНЧАНИЕ <span id="next-preview" class="gloss-hidden">—</span></p>
+    <div id="next-block" class="block-glyph" role="img" aria-label="следующий блок: -л"><span id="next-preview">-л</span></div>
+    <p><span class="label">СЛЕДУЮЩЕЕ ОКОНЧАНИЕ<span class="gloss">next ending</span></span></p>
+    <p id="review" hidden><span class="label">ОШИБКИ<span class="gloss">review</span></span><span id="review-list"></span></p>
   </aside>
 
   <main id="stage-wrap">
     <canvas id="stage" width="360" height="480"></canvas>
     <div id="feedback-bar" role="status" aria-live="polite"></div>
-    <div id="explain"></div>
-    <div id="pile-meter" aria-label="высота стопки">
-      <span class="meter-label">СТОПКА</span>
-      <div id="meter-bars"></div>
-      <span id="meter-max">0/9</span>
-    </div>
   </main>
 
   <aside id="panel-b" class="panel">
-    <button id="cheat-toggle" type="button" aria-expanded="true">ШПАРГАЛКА ▾</button>
-    <p id="cheatsheet">он -л / она -ла / оно -ло / они -ли</p>
+    <button id="cheat-toggle" type="button" aria-expanded="false" title="Показывать шпаргалку окончаний">ШПАРГАЛКА ▸</button>
+    <div id="cheatsheet" hidden>
+      <p class="pair"><span>он -л</span><span>она -ла</span></p>
+      <p class="pair"><span>оно -ло</span><span>они -ли</span></p>
+    </div>
   </aside>
 
   <section id="lanes" aria-label="дорожки"></section>

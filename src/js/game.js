@@ -8,8 +8,10 @@
   var lanesEl = document.getElementById("lanes");
   var gameoverEl = document.getElementById("gameover");
   var finalScoreEl = document.getElementById("final-score");
+  var reviewListEl = document.getElementById("review-list");
 
-  var LANES = 5;
+  var isDesktop = window.matchMedia("(min-width: 900px)");
+  var LANES = isDesktop.matches ? 5 : 3;   // UIUX-002 §2: board columns == card count
   var ROWS = 12;
   var CELL = Math.floor(canvas.width / LANES);
   var TOP_ROWS = 3;          // game over if pile reaches this row from top
@@ -32,9 +34,19 @@
   var soundOn = false;
   var audioCtx = null;
   var laneEls = [];
+  var answeredOnce = false;
+  var cheatsheetEl = document.getElementById("cheatsheet");
+  function collapseCheat() {
+    if (!cheatsheetEl) return;
+    cheatsheetEl.hidden = true;
+    var t = document.getElementById("cheat-toggle");
+    if (t) t.setAttribute("aria-pressed", "false");
+  }
 
-  function pickVerb() {
-    var pool = data.verbs;
+  function pickVerb(exclude) {
+    exclude = exclude || {};
+    var pool = data.verbs.filter(function (v) { return !exclude[v.infinitive]; });
+    if (!pool.length) pool = data.verbs;
     var weights = pool.map(function (v) { return 1 + (mistakes[v.infinitive] || 0) * 2; });
     var total = weights.reduce(function (a, b) { return a + b; }, 0);
     var r = Math.random() * total;
@@ -43,6 +55,25 @@
       if (r <= 0) return pool[i];
     }
     return pool[0];
+  }
+
+  // UIUX-002 §3: never pick a verb already shown on another lane
+  function pickVerbOnLanes() {
+    var exclude = {};
+    for (var i = 0; i < lanes.length; i++) exclude[lanes[i].verb.infinitive] = true;
+    return pickVerb(exclude);
+  }
+
+  function addReview(lane, wrongEnding) {
+    if (!reviewListEl) return;
+    var verb = lane.verb;
+    var tk = ["m","f","n","pl"].indexOf(lane.target); var correct = tk >= 0 ? verb.forms[lane.target] : verb.forms.m;
+    var key = "review-" + verb.infinitive;
+    var li = document.getElementById(key);
+    if (!li) { li = document.createElement("span"); li.id = key; li.style.display = "block"; reviewListEl.appendChild(li); }
+    li.textContent = wrongEnding + " ✗ → " + correct;
+    var rp = document.getElementById("review");
+    if (rp) rp.hidden = false;
   }
 
   function laneCard(lane) {
@@ -74,7 +105,7 @@
     lanes = [];
     laneEls = [];
     for (var i = 0; i < LANES; i++) {
-      var verb = pickVerb();
+      var verb = pickVerbOnLanes();
       lanes.push({ verb: verb, pile: [], target: pickTarget() });
       var div = laneCard(lanes[i]);
       laneEls.push(div);
@@ -109,6 +140,7 @@
 
   function showExplanation(text) {
     flashText = text;
+    if (!explainEl) return; // UIUX-002: single feedback bar owns visible text now
     explainEl.textContent = text;
     clearTimeout(showExplanation._t);
     showExplanation._t = setTimeout(function () {
@@ -119,6 +151,11 @@
   function showFeedback(text, correct) {
     feedbackEl.textContent = text;
     feedbackEl.classList.toggle("correct", correct);
+    // UIUX-002 §4: cheat sheet auto-collapses after the first answered round
+    if (!answeredOnce) {
+      answeredOnce = true;
+      if (showEnglish && !cheatsheetEl.hidden) collapseCheat();
+    }
     clearTimeout(showFeedback._t);
     showFeedback._t = setTimeout(function () {
       if (feedbackEl.textContent === text) feedbackEl.textContent = "";
@@ -151,9 +188,7 @@
       score += 1;
       streak += 1;
       scoreEl.textContent = score;
-      document.getElementById("score-a").textContent = score;
       streakEl.textContent = streak;
-      document.getElementById("streak-a").textContent = streak;
       showFeedback(PRONOUNS[lane.target] + " → " + level.explanations[lane.target], true);
       showExplanation(word + " ✓ — " + level.explanations[lane.target]);
       beep(660, 0.12, "triangle");
@@ -161,7 +196,7 @@
       var div = laneEls[block.lane];
       div.classList.add("flash");
       setTimeout(function () { div.classList.remove("flash"); }, 400);
-      lane.verb = pickVerb();
+      lane.verb = pickVerbOnLanes();
       lane.target = pickTarget();
       var fresh = laneCard(lane);
       lanesEl.replaceChild(fresh, div);
@@ -169,8 +204,8 @@
     } else {
       streak = 0;
       streakEl.textContent = streak;
-      document.getElementById("streak-a").textContent = streak;
       mistakes[lane.verb.infinitive] = (mistakes[lane.verb.infinitive] || 0) + 1;
+      addReview(lane, currentEnding());
       lane.pile.push({ row: block.row, ending: ending });
       showFeedback(PRONOUNS[lane.target] + " → " + level.explanations[lane.target], false);
       showExplanation(lane.verb.explanation || level.explanations[lane.target]);
@@ -200,9 +235,9 @@
     score = 0;
     streak = 0;
     scoreEl.textContent = "0";
-    document.getElementById("score-a").textContent = "0";
+    "0";
     streakEl.textContent = "0";
-    document.getElementById("streak-a").textContent = "0";
+    "0";
     mistakes = {};
     gameOver = false;
     gameoverEl.hidden = true;
@@ -230,7 +265,7 @@
       bars.appendChild(bar);
       max = Math.max(max, lanes[i].pile.length);
     }
-    document.getElementById("meter-max").textContent = max + "/" + (ROWS - TOP_ROWS);
+    var meterEl = document.getElementById("meter-max"); if (meterEl) meterEl.textContent = max + "/" + (ROWS - TOP_ROWS);
   }
 
   function tick(now) {
@@ -268,12 +303,14 @@
     }
     if (!gameOver) drawBlock(block.lane * CELL, block.row, "-" + currentEnding(), "#C1121F");
 
-    ctx.strokeStyle = "#1a1a1a";
+    // UIUX-002 §5: even rows matching the 9-row pile limit (ROWS - TOP_ROWS), measured from the bottom
+    ctx.strokeStyle = "rgba(26,26,26,0.35)";
     ctx.lineWidth = 2;
-    for (var r = 0; r <= TOP_ROWS; r++) {
+    for (var r = 1; r <= ROWS - TOP_ROWS; r++) {
+      var y = canvas.height - r * CELL;
       ctx.beginPath();
-      ctx.moveTo(0, r * CELL);
-      ctx.lineTo(canvas.width, r * CELL);
+      ctx.moveTo(0, y);
+      ctx.lineTo(canvas.width, y);
       ctx.stroke();
     }
 
@@ -341,10 +378,16 @@
 
   document.getElementById("restart").addEventListener("click", restart);
 
+  if (showEnglish && isDesktop.matches && cheatsheetEl) { // UIUX-002 §4: visible while hints ON until first round
+    cheatsheetEl.hidden = false;
+    var ct0 = document.getElementById("cheat-toggle"); if (ct0) ct0.setAttribute("aria-expanded", "true");
+  }
+
   var beginnerBtn = document.getElementById("beginner-toggle");
   beginnerBtn.addEventListener("click", function () {
     showEnglish = !showEnglish;
     beginnerBtn.setAttribute("aria-pressed", String(showEnglish));
+    beginnerBtn.textContent = showEnglish ? "Hints: ON" : "Hints: OFF"; // UIUX-002 §7
     document.body.classList.toggle("no-english", !showEnglish);
   });
 
