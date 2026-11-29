@@ -10,16 +10,42 @@
 <div id="frame">
   <header id="poster-head">
     <h1>ПАДЕЖ</h1>
-    <p class="subtitle">ГЛАВНОЕ · ПРОШЕДШЕЕ ВРЕМЯ · -Л / -ЛА / -ЛО / -ЛИ</p>
-    <div id="score-board">СЧЁТ <span id="score">0</span></div>
+    <p class="subtitle">Прошедшее время</p>
+    <div id="hud">
+      <span id="level-indicator">Уровень 1</span>
+      <span id="score-board">СЧЁТ <span id="score">0</span></span>
+      <span id="streak-board">СЕРИЯ <span id="streak">0</span></span>
+      <button id="beginner-toggle" type="button" aria-pressed="true" title="Показывать английские переводы">EN</button>
+      <button id="sound-toggle" type="button" aria-pressed="false" title="Звук">🔇</button>
+    </div>
   </header>
+
+  <div id="legend" aria-label="легенда: окончания по родам">он -л · она -ла · оно -ло · они -ли</div>
+
+  <aside id="panel-a" class="panel">
+    <p>СЧЁТ <span id="score-a">0</span></p>
+    <p>УРОВЕНЬ 1</p>
+    <p>СЕРИЯ <span id="streak-a">0</span></p>
+    <p>СЛЕДУЮЩЕЕ ОКОНЧАНИЕ <span id="next-preview" class="gloss-hidden">—</span></p>
+  </aside>
 
   <main id="stage-wrap">
     <canvas id="stage" width="360" height="480"></canvas>
+    <div id="feedback-bar" role="status" aria-live="polite"></div>
     <div id="explain"></div>
+    <div id="pile-meter" aria-label="высота стопки">
+      <span class="meter-label">СТОПКА</span>
+      <div id="meter-bars"></div>
+      <span id="meter-max">0/9</span>
+    </div>
   </main>
 
-  <section id="lanes" aria-label="lanes"></section>
+  <aside id="panel-b" class="panel">
+    <button id="cheat-toggle" type="button" aria-expanded="true">ШПАРГАЛКА ▾</button>
+    <p id="cheatsheet">он -л / она -ла / оно -ло / они -ли</p>
+  </aside>
+
+  <section id="lanes" aria-label="дорожки"></section>
 
   <section id="controls">
     <button data-act="left" aria-label="move left">◀</button>

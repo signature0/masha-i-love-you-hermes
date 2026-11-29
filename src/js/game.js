@@ -2,7 +2,9 @@
   var canvas = document.getElementById("stage");
   var ctx = canvas.getContext("2d");
   var scoreEl = document.getElementById("score");
+  var streakEl = document.getElementById("streak");
   var explainEl = document.getElementById("explain");
+  var feedbackEl = document.getElementById("feedback-bar");
   var lanesEl = document.getElementById("lanes");
   var gameoverEl = document.getElementById("gameover");
   var finalScoreEl = document.getElementById("final-score");
@@ -17,14 +19,19 @@
   var ENDINGS_KEYS = ["m", "f", "n", "pl"]; // index-aligned keys for target comparison
   var TARGETS = ["m", "f", "n", "pl"];
   var PRONOUNS = { m: "он", f: "она", n: "оно", pl: "они" };
+  var PRONOUNS_EN = { m: "he", f: "she", n: "it", pl: "they" };
 
   function pickTarget() {
     return TARGETS[Math.floor(Math.random() * TARGETS.length)];
   }
 
   var data, level;
-  var lanes, score, block, mistakes, gameOver, flashText, lastTime;
+  var lanes, score, streak, block, mistakes, gameOver, flashText, lastTime;
   var dropTimer = 0;
+  var showEnglish = true;
+  var soundOn = false;
+  var audioCtx = null;
+  var laneEls = [];
 
   function pickVerb() {
     var pool = data.verbs;
@@ -38,17 +45,42 @@
     return pool[0];
   }
 
+  function laneCard(lane) {
+    var div = document.createElement("div");
+    div.className = "lane";
+    var p = document.createElement("span");
+    p.className = "pronoun";
+    p.textContent = PRONOUNS[lane.target];
+    var g = document.createElement("span");
+    g.className = "gloss pronoun-gloss";
+    g.textContent = PRONOUNS_EN[lane.target];
+    var s = document.createElement("span");
+    s.className = "stem";
+    s.textContent = lane.verb.past_stem + "-___";
+    div.appendChild(p);
+    div.appendChild(g);
+    div.appendChild(s);
+    if (lane.verb.meaning_en) {
+      var m = document.createElement("span");
+      m.className = "gloss meaning-gloss";
+      m.textContent = lane.verb.meaning_en;
+      div.appendChild(m);
+    }
+    return div;
+  }
+
   function buildLanes() {
     lanesEl.innerHTML = "";
     lanes = [];
+    laneEls = [];
     for (var i = 0; i < LANES; i++) {
       var verb = pickVerb();
       lanes.push({ verb: verb, pile: [], target: pickTarget() });
-      var div = document.createElement("div");
-      div.className = "lane";
-      div.textContent = verb.past_stem + "- · " + PRONOUNS[lanes[i].target];
+      var div = laneCard(lanes[i]);
+      laneEls.push(div);
       lanesEl.appendChild(div);
     }
+    renderMeter();
   }
 
   function speed() {
@@ -57,6 +89,7 @@
 
   function spawnBlock() {
     block = { lane: Math.floor(LANES / 2), row: 0, endingIdx: 0 };
+    renderNextPreview();
   }
 
   function currentEnding() { return ENDINGS[block.endingIdx]; }
@@ -64,6 +97,7 @@
   function rotate() {
     if (gameOver) return;
     block.endingIdx = (block.endingIdx + 1) % ENDINGS.length; // -л → -ла → -ло → -ли → -л
+    renderNextPreview();
     draw();
   }
 
@@ -82,6 +116,31 @@
     }, 2500);
   }
 
+  function showFeedback(text, correct) {
+    feedbackEl.textContent = text;
+    feedbackEl.classList.toggle("correct", correct);
+    clearTimeout(showFeedback._t);
+    showFeedback._t = setTimeout(function () {
+      if (feedbackEl.textContent === text) feedbackEl.textContent = "";
+    }, 2000);
+  }
+
+  function beep(freq, dur, type) {
+    if (!soundOn) return;
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      var osc = audioCtx.createOscillator();
+      var gain = audioCtx.createGain();
+      osc.type = type || "sine";
+      osc.frequency.value = freq;
+      gain.gain.value = 0.15;
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + dur);
+    } catch (e) { /* no audio support */ }
+  }
+
   function lockBlock() {
     var lane = lanes[block.lane];
     var ending = currentEnding();
@@ -90,19 +149,38 @@
     if (key === lane.target) {
       var word = lane.verb.past_stem + ending; // full word, e.g. читала
       score += 1;
+      streak += 1;
       scoreEl.textContent = score;
+      document.getElementById("score-a").textContent = score;
+      streakEl.textContent = streak;
+      document.getElementById("streak-a").textContent = streak;
+      showFeedback(PRONOUNS[lane.target] + " → " + level.explanations[lane.target], true);
       showExplanation(word + " ✓ — " + level.explanations[lane.target]);
+      beep(660, 0.12, "triangle");
       lane.pile = []; // success animation: lane clears, new verb
-      var div = lanesEl.children[block.lane];
+      var div = laneEls[block.lane];
       div.classList.add("flash");
       setTimeout(function () { div.classList.remove("flash"); }, 400);
       lane.verb = pickVerb();
       lane.target = pickTarget();
-      div.textContent = lane.verb.past_stem + "- · " + PRONOUNS[lane.target];
+      var fresh = laneCard(lane);
+      lanesEl.replaceChild(fresh, div);
+      laneEls[block.lane] = fresh;
     } else {
+      streak = 0;
+      streakEl.textContent = streak;
+      document.getElementById("streak-a").textContent = streak;
       mistakes[lane.verb.infinitive] = (mistakes[lane.verb.infinitive] || 0) + 1;
       lane.pile.push({ row: block.row, ending: ending });
+      showFeedback(PRONOUNS[lane.target] + " → " + level.explanations[lane.target], false);
       showExplanation(lane.verb.explanation || level.explanations[lane.target]);
+      beep(120, 0.25, "square");
+      var d = laneEls[block.lane];
+      if (d && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        d.classList.add("shake");
+        setTimeout(function () { d.classList.remove("shake"); }, 350);
+      }
+      renderMeter();
       if (lane.pile.length >= ROWS - TOP_ROWS) { endGame(); return; }
     }
 
@@ -114,17 +192,45 @@
     gameOver = true;
     finalScoreEl.textContent = "СЧЁТ: " + score;
     gameoverEl.hidden = false;
+    beep(440, 0.3, "sine");
+    setTimeout(function () { beep(220, 0.4, "sine"); }, 250);
   }
 
   function restart() {
     score = 0;
+    streak = 0;
     scoreEl.textContent = "0";
+    document.getElementById("score-a").textContent = "0";
+    streakEl.textContent = "0";
+    document.getElementById("streak-a").textContent = "0";
     mistakes = {};
     gameOver = false;
     gameoverEl.hidden = true;
     buildLanes();
     spawnBlock();
     draw();
+  }
+
+  function renderNextPreview() {
+    var el = document.getElementById("next-preview");
+    if (el && block) el.textContent = "-" + currentEnding();
+  }
+
+  function renderMeter() {
+    var bars = document.getElementById("meter-bars");
+    if (!bars) return;
+    bars.innerHTML = "";
+    var max = 0;
+    for (var i = 0; i < LANES; i++) {
+      var bar = document.createElement("span");
+      bar.className = "meter-bar";
+      var fill = document.createElement("i");
+      fill.style.width = Math.min(100, (lanes[i].pile.length / (ROWS - TOP_ROWS)) * 100) + "%";
+      bar.appendChild(fill);
+      bars.appendChild(bar);
+      max = Math.max(max, lanes[i].pile.length);
+    }
+    document.getElementById("meter-max").textContent = max + "/" + (ROWS - TOP_ROWS);
   }
 
   function tick(now) {
@@ -145,13 +251,22 @@
     ctx.fillStyle = "#f4ecdc"; // cream
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    for (var i = 0; i < LANES; i++) {
-      var x = i * CELL;
-      lanes[i].pile.forEach(function (b) {
+    ctx.strokeStyle = "rgba(26,26,26,0.35)";
+    ctx.lineWidth = 2;
+    for (var i = 1; i < LANES; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * CELL, 0);
+      ctx.lineTo(i * CELL, canvas.height);
+      ctx.stroke();
+    }
+
+    for (var j = 0; j < LANES; j++) {
+      var x = j * CELL;
+      lanes[j].pile.forEach(function (b) {
         drawBlock(x, b.row, b.ending, "#1a1a1a");
       });
     }
-    if (!gameOver) drawBlock(block.lane * CELL, block.row, currentEnding(), "#C1121F");
+    if (!gameOver) drawBlock(block.lane * CELL, block.row, "-" + currentEnding(), "#C1121F");
 
     ctx.strokeStyle = "#1a1a1a";
     ctx.lineWidth = 2;
@@ -161,6 +276,8 @@
       ctx.lineTo(canvas.width, r * CELL);
       ctx.stroke();
     }
+
+    if (!gameOver) drawDots(block.lane * CELL, block.row, block.endingIdx);
   }
 
   function drawBlock(x, row, ending, color) {
@@ -172,6 +289,16 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(ending, x + CELL / 2, y + CELL / 2);
+  }
+
+  function drawDots(x, row, idx) {
+    var y = row * CELL;
+    ctx.fillStyle = "#f4ecdc";
+    for (var i = 0; i < ENDINGS.length; i++) {
+      ctx.beginPath();
+      ctx.arc(x + 6 + i * 8, y + CELL - 8, i === idx ? 3 : 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   // Controls: keyboard
@@ -214,12 +341,36 @@
 
   document.getElementById("restart").addEventListener("click", restart);
 
+  var beginnerBtn = document.getElementById("beginner-toggle");
+  beginnerBtn.addEventListener("click", function () {
+    showEnglish = !showEnglish;
+    beginnerBtn.setAttribute("aria-pressed", String(showEnglish));
+    document.body.classList.toggle("no-english", !showEnglish);
+  });
+
+  var soundBtn = document.getElementById("sound-toggle");
+  soundBtn.addEventListener("click", function () {
+    soundOn = !soundOn;
+    soundBtn.setAttribute("aria-pressed", String(soundOn));
+    soundBtn.textContent = soundOn ? "🔊" : "🔇";
+  });
+
+  var cheatBtn = document.getElementById("cheat-toggle");
+  cheatBtn.addEventListener("click", function () {
+    var sheet = document.getElementById("cheatsheet");
+    var open = cheatBtn.getAttribute("aria-expanded") === "true";
+    cheatBtn.setAttribute("aria-expanded", String(!open));
+    sheet.hidden = open;
+    cheatBtn.textContent = open ? "ШПАРГАЛКА ▸" : "ШПАРГАЛКА ▾";
+  });
+
   window.PadezhGame = {
     start: function (levelData) {
       level = levelData;
       data = level;
       mistakes = {};
       score = 0;
+      streak = 0;
       gameOver = false;
       buildLanes();
       spawnBlock();
