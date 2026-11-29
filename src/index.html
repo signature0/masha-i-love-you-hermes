@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>ПАДЕЖ — Level 1: Past Tense</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="frame">
+  <header id="poster-head">
+    <h1>ПАДЕЖ</h1>
+    <p class="subtitle">ГЛАВНОЕ · ПРОШЕДШЕЕ ВРЕМЯ · -Л / -ЛА / -ЛО / -ЛИ</p>
+    <div id="score-board">СЧЁТ <span id="score">0</span></div>
+  </header>
+
+  <main id="stage-wrap">
+    <canvas id="stage" width="360" height="480"></canvas>
+    <div id="explain"></div>
+  </main>
+
+  <section id="lanes" aria-label="lanes"></section>
+
+  <section id="controls">
+    <button data-act="left" aria-label="move left">◀</button>
+    <button data-act="rotate" aria-label="rotate ending">⟳</button>
+    <button data-act="drop" aria-label="soft drop">▼</button>
+    <button data-act="right" aria-label="move right">▶</button>
+  </section>
+
+  <div id="gameover" hidden>
+    <h2>ИГРА ОКОНЧЕНА</h2>
+    <p id="final-score"></p>
+    <button id="restart">ЗАНОВО</button>
+  </div>
+</div>
+
+<script src="js/levels.js"></script>
+<script src="js/data-embedded.js"></script>
+<script src="js/data-loader.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
