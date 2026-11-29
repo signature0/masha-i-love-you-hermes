@@ -12,6 +12,8 @@
   var ENDINGS = ["л", "ла", "ло", "ли"];
   var ENDING_KEYS = ["m", "f", "n", "pl"]; // index-aligned with ENDINGS
   var PRONOUNS = { m: "он", f: "она", n: "оно", pl: "они" };
+  var PRONOUNS_EN = { m: "he", f: "she", n: "it", pl: "they" };
+  var E_ENDINGS_BY_KEY = {}; ENDING_KEYS.forEach(function (k, i) { E_ENDINGS_BY_KEY[k] = ENDINGS[i]; });
   var SCORE_PER_LEVEL = 5;    // level up every N correct answers
 
   function speedFor(levelNum, score) {
@@ -115,9 +117,11 @@
     if (key === lane.target) {
       var word = lane.verb.past_stem + ending;
       s.score += 1; s.streak += 1; s.clears += 1;
-      s.feedback = { text: word + " ✓ — " + pron + " → " + expl, correct: true, at: s.time };
+      // CLEANUP-001 §4: single clean line, no duplicate words
+      s.feedback = { text: "✓ " + pron + " (" + PRONOUNS_EN[lane.target] + ") → -" + ending, correct: true, at: s.time };
       emit(s, "correct", { lane: s.block.lane, verb: lane.verb.infinitive, word: word });
-      lane.pile = [];
+      // CLEANUP-001 §1: a correct answer removes ONE block from that lane's pile (was: clear all)
+      if (lane.pile.length > 0) lane.pile.pop();
       lane.verb = pickVerbOnLanes(s);
       lane.target = pickTarget(s.rng);
       var newLevel = 1 + Math.floor(s.clears / SCORE_PER_LEVEL);
@@ -126,10 +130,12 @@
       s.streak = 0;
       s.mistakes[lane.verb.infinitive] = (s.mistakes[lane.verb.infinitive] || 0) + 1;
       var tk = ENDING_KEYS.indexOf(lane.target);
-      var correctForm = lane.verb.forms[ENDING_KEYS[tk >= 0 ? tk : 0]];
+      if (tk < 0) tk = 0;
+      var correctEnding = E_ENDINGS_BY_KEY[ENDING_KEYS[tk]];
+      var correctForm = lane.verb.forms[ENDING_KEYS[tk]];
       s.review.push({ infinitive: lane.verb.infinitive, wrongEnding: ending, correct: correctForm });
       lane.pile.push(ending);
-      s.feedback = { text: pron + " → " + expl + " (вы: -" + ending + " ✗)", correct: false, at: s.time };
+      s.feedback = { text: pron + " (" + PRONOUNS_EN[lane.target] + ") → -" + correctEnding + ". You chose -" + ending + " ✗", correct: false, at: s.time };
       emit(s, "wrong", { lane: s.block.lane, verb: lane.verb.infinitive, ending: ending });
       if (lane.pile.length >= PILE_LIMIT) {
         s.status = "over";

@@ -171,6 +171,11 @@ body {
   80% { transform: translateX(3px); }
 }
 
+/* CLEANUP-001 §5: pause icon = two bars rendered via mask, colour follows text */
+#pause-toggle .ico { display: inline-block; width: 14px; height: 14px; background: currentColor;
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 9px) center/9px 12px no-repeat;
+          mask: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 9px) center/9px 12px no-repeat; }
+#pause-toggle.playing .ico { -webkit-mask: none; clip-path: polygon(0 0, 100% 50%, 0 100%); background: currentColor; }
 #controls { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 10px; }
 
 #controls button {

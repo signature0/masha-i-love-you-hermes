@@ -7,7 +7,7 @@ os.makedirs(OUT, exist_ok=True)
 
 with sync_playwright() as p:
     b = p.chromium.launch()
-    page = b.new_page(viewport={"width": 1280, "height": 900})
+    page = b.new_page(viewport={"width": 1280, "height": 900}, device_scale_factor=2)
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto("http://127.0.0.1:8796/")
@@ -38,13 +38,19 @@ with sync_playwright() as p:
         if sec % 15 == 0 and sec not in shots:
             page.screenshot(path=f"{OUT}/t{sec:02d}s.png"); shots.add(sec)
         if sec >= 30 and pause_probe is None:
-            a = page.evaluate("window.PadezhGame._state().time")
-            page.keyboard.press("p"); page.wait_for_timeout(1200)
+            # race-free probe: PAUSE VIA BUTTON, wait for the keydown/click to be processed,
+            # snapshot, idle 1.2s with NO other input, snapshot again; then resume via button.
+            page.click("#pause-toggle")
+            page.wait_for_timeout(250)
+            a = page.evaluate("""(() => {const s=window.PadezhGame._state(); return {t:s.time,y:s.block.y,status:s.status};})()""")
+            page.wait_for_timeout(1200)
             mid = page.evaluate("""(() => {const s=window.PadezhGame._state(); return {t:s.time,y:s.block.y};})()""")
             page.screenshot(path=f"{OUT}/paused-30s.png")
-            page.keyboard.press("p"); page.wait_for_timeout(500)
+            page.click("#pause-toggle"); page.wait_for_timeout(500)
             c = page.evaluate("window.PadezhGame._state().time")
-            pause_probe = {"frozenWhilePaused": abs(mid["t"] - a) < 1e-9, "resumedAfterUnpause": c > mid["t"]}
+            pause_probe = {"statusAtProbe": a["status"], "frozenWhilePaused": abs(mid["t"] - a["t"]) < 1e-9,
+                           "resumedAfterUnpause": c > mid["t"]}
+
         page.wait_for_timeout(900)
 
     final = page.evaluate("""(() => {const s=window.PadezhGame._state(); return {

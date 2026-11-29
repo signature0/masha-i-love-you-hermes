@@ -18,6 +18,7 @@
   var lastTs = 0;
   var soundOn = false;
   var audioCtx = null;
+  var feedbackShownAt = 0, lastFeedbackText = "";
 
   // ---------- sounds (Web Audio, no files, original 8-bit voices) ----------
   function tone(freq, start, dur, type, vol) {
@@ -68,35 +69,41 @@
   }
 
   // ---------- renderer: reads state only ----------
-  function cellH() { return canvas.height / E.BOARD_ROWS; }   // BOARD_ROWS: the single constant
+  // CLEANUP-001 §2: back the canvas at devicePixelRatio for crisp blocks/text.
+  function fitCanvas() {
+    var dpr = window.devicePixelRatio || 1;
+    var cssW = canvas.clientWidth, cssH = canvas.clientHeight;
+    if (!cssW || !cssH) return;
+    var w = Math.round(cssW * dpr), h = Math.round(cssH * dpr);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  }
+  // CLEANUP-001 §2: cells are squares of lane width; BOARD_ROWS still bounds physics.
   function draw() {
-    var s = state, W = canvas.width, H = canvas.height, cw = W / s.lanes.length, ch = cellH();
+    fitCanvas();
+    var s = state, W = canvas.width, H = canvas.height, cw = W / s.lanes.length, ch = cw;
     ctx.fillStyle = "#f4ecdc"; ctx.fillRect(0, 0, W, H);
-    ctx.strokeStyle = "rgba(26,26,26,0.35)"; ctx.lineWidth = 2;
+    // CLEANUP-001 §3: faint lane dividers only — no horizontal grid lines.
+    ctx.strokeStyle = "rgba(26,26,26,0.18)"; ctx.lineWidth = Math.max(1, Math.round(2 * (window.devicePixelRatio || 1)));
     for (var i = 1; i < s.lanes.length; i++) { ctx.beginPath(); ctx.moveTo(i * cw, 0); ctx.lineTo(i * cw, H); ctx.stroke(); }
-    // even rows matching the pile limit, from the bottom (UIUX-002 §5)
-    for (var r = 1; r <= E.PILE_LIMIT; r++) {
-      var y = H - r * ch;
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
-    }
+    // CLEANUP-001 §2: blocks are squares sized to the lane width — never stretched bars.
     function block(x, y, ending, color) {
-      ctx.fillStyle = color; ctx.fillRect(x + 3, y + 3, cw - 6, ch - 6);
-      ctx.fillStyle = "#f4ecdc"; ctx.font = "bold 15px system-ui, sans-serif";
+      ctx.fillStyle = color; ctx.fillRect(x + 3, y + 3, cw - 6, cw - 6);
+      ctx.fillStyle = "#f4ecdc"; ctx.font = "bold " + Math.round(cw * 0.28) + "px system-ui, sans-serif";
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillText(ending, x + cw / 2, y + ch / 2);
+      ctx.fillText(ending, x + cw / 2, y + cw / 2);
     }
     for (var j = 0; j < s.lanes.length; j++) {
       s.lanes[j].pile.forEach(function (ending, k) {
-        block(j * cw, H - (k + 1) * ch, "-" + ending, "#1a1a1a");
+        block(j * cw, H - (k + 1) * cw, "-" + ending, "#1a1a1a");   // squares stack from the floor
       });
     }
     if (s.status !== "over") {
-      var bx = s.block.lane * cw, by = s.block.y * ch;
+      var bx = s.block.lane * cw, by = s.block.y * cw;              // y in square-cell units
       block(bx, by, "-" + E.ENDINGS[s.block.endingIdx], "#C1121F");
       ctx.fillStyle = "#f4ecdc";
       for (var d = 0; d < E.ENDINGS.length; d++) {
         ctx.beginPath();
-        ctx.arc(bx + 6 + d * 8, by + ch - 8, d === s.block.endingIdx ? 3 : 2, 0, Math.PI * 2);
+        ctx.arc(bx + (cw * (0.25 + 0.17 * d)), by + cw * 0.85, (d === s.block.endingIdx ? 3 : 2) * (window.devicePixelRatio || 1), 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -113,14 +120,20 @@
     var s = state;
     hud.score.textContent = String(s.score);
     hud.streak.textContent = String(s.streak);
-    var maxPile = 0;
-    for (var i = 0; i < s.lanes.length; i++) maxPile = Math.max(maxPile, s.lanes[i].pile.length);
-    if (hud.pileMax) hud.pileMax.textContent = maxPile + "/" + E.PILE_LIMIT;
+    // CLEANUP-001 §1: game over = ANY LANE reaches the limit -> meter shows the tallest lane
+    var maxLane = 0;
+    for (var i = 0; i < s.lanes.length; i++) maxLane = Math.max(maxLane, s.lanes[i].pile.length);
+    if (hud.pileMax) hud.pileMax.textContent = maxLane + "/" + E.PILE_LIMIT;
     if (hud.next) hud.next.textContent = "-" + E.ENDINGS[s.block ? s.nextEndingIdx : 0];
     var fb = s.feedback || {};
-    feedbackEl.textContent = fb.text == null ? "" : String(fb.text);   // ENGINE-001: never "undefined"
+    // CLEANUP-001: hold the message ~2.5s of REAL time after it appears (wall clock, not sim
+    // time — sim pauses with the game and would freeze or hide the text unpredictably).
+    if (fb.text) feedbackShownAt = feedbackShownAt || performance.now();
+    var shownMs = fb.text ? performance.now() - feedbackShownAt : 1e9;
+    if (fb.text !== lastFeedbackText) { feedbackShownAt = performance.now(); shownMs = 0; lastFeedbackText = fb.text; }
+    var visible = fb.text != null && shownMs < 2500 ? String(fb.text) : "";
+    feedbackEl.textContent = visible;   // ENGINE-001: never "undefined"
     feedbackEl.classList.toggle("correct", fb.correct === true);
-    if (fb.text && s.time - (fb.at || 0) > 2.5) feedbackEl.textContent = "";
   }
   function syncReview() {
     if (!reviewListEl) return;
@@ -173,7 +186,10 @@
   // ---------- controls ----------
   var pauseBtn = document.getElementById("pause-toggle");
   function setPauseLabel(paused) {
-    if (pauseBtn) { pauseBtn.textContent = paused ? "▶" : "⏸"; pauseBtn.setAttribute("aria-pressed", String(paused)); }
+    if (!pauseBtn) return;
+    // CLEANUP-001 §5: two-bar pause icon while running, play triangle while paused
+    pauseBtn.classList.toggle("playing", paused);
+    pauseBtn.setAttribute("aria-pressed", String(paused));
   }
   function doPause() { if (state.status === "running") { E.update(state, { pause: true }, 0); setPauseLabel(true); } }
   function doResume() { if (state.status === "paused") { E.update(state, { resume: true }, 0); setPauseLabel(false); } }

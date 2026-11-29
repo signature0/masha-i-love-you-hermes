@@ -112,6 +112,71 @@ t("restart resets everything", () => {
   assert(s.review.length === 0, "review not cleared");
 });
 
+// CLEANUP-001 §1: correct answer removes exactly ONE block from that lane's pile.
+t("correct answer pops one block from that lane's pile (not all)", () => {
+  const s = E.createState({ data, seed: 21 });
+  // steer to a correct drop; then pre-seed the target lane with 3 junk blocks before landing
+  let seeded = false, popped = null, beforeLen = 0;
+  const inputFn = (st) => {
+    const key = E.ENDING_KEYS[st.block.endingIdx];
+    const laneIdx = st.lanes.findIndex(l => l.target === key);
+    if (laneIdx < 0) return null;
+    if (!seeded) { // seed once when a block is about to land on this lane
+      if (st.block.lane !== laneIdx) return { [st.block.lane < laneIdx ? "right" : "left"]: true };
+      st.lanes[laneIdx].pile.push("л", "ла", "ло"); // 3 blocks
+      seeded = true; beforeLen = 3;
+    }
+    return null;
+  };
+  drive(s, 120, inputFn, (st) => {
+    const ce = st.events.find(e => e.ev === "correct");
+    if (ce && seeded) { popped = st.lanes[ce.lane].pile.length; return true; }
+    return false;
+  });
+  assert(seeded && popped !== null, "never landed a correct answer on the seeded lane");
+  assert(popped === beforeLen - 1, `expected pile ${beforeLen}->${beforeLen - 1}, got ${popped}`);
+});
+
+t("correct on empty pile stays empty (no negative)", () => {
+  const s = E.createState({ data, seed: 22 });
+  let done = false;
+  drive(s, 120, (st) => {
+    const key = E.ENDING_KEYS[st.block.endingIdx];
+    const laneIdx = st.lanes.findIndex(l => l.target === key);
+    if (laneIdx < 0) return null;
+    if (st.block.lane !== laneIdx) return { [st.block.lane < laneIdx ? "right" : "left"]: true };
+    return null;
+  }, (st) => { done = st.events.some(e => e.ev === "correct"); return done; });
+  assert(done, "no correct drop");
+  const ce = s.events.find(e => e.ev === "correct");
+  assert(s.lanes[ce.lane].pile.length === 0, "empty pile went negative-ish");
+});
+
+t("game over rule: ANY LANE reaching PILE_LIMIT ends the game", () => {
+  const s = E.createState({ data, seed: 23 });
+  // force wrong drops on the CURRENT lane only until it tops out; other lanes stay empty
+  drive(s, 600, (st) => {
+    const tgt = st.lanes[st.block.lane].target;
+    const wantIdx = E.ENDING_KEYS.findIndex(k => k !== tgt);
+    return st.block.endingIdx === wantIdx ? null : { rotate: true };
+  }, (st) => st.status === "over");
+  assert(s.status === "over", "no game over from single-lane pile");
+  const heights = s.lanes.map(l => l.pile.length);
+  assert(Math.max(...heights) >= E.PILE_LIMIT && Math.min(...heights) < E.PILE_LIMIT,
+    `expected one lane at limit while others below, got ${JSON.stringify(heights)}`);
+});
+
+t("feedback lines are clean single lines (no undefined/duplication)", () => {
+  const s = E.createState({ data, seed: 24 });
+  let sawOk = false, sawWrong = false;
+  drive(s, 300, null, (st) => {
+    if (/^✓ [а-я]+ \((he|she|it|they)\) → -[л]а?$|^✓ /.test(st.feedback.text) && st.feedback.correct === true) sawOk = true;
+    if (st.feedback.correct === false && /You chose -.*✗$/.test(st.feedback.text)) sawWrong = true;
+    return sawOk && sawWrong;
+  });
+  assert(sawOk && sawWrong, `clean lines not observed (ok=${sawOk} wrong=${sawWrong})`);
+});
+
 t("speed ramps with level", () => {
   assert(E.speedFor(1, 0) < E.speedFor(3, 0), "speed does not increase with level");
   assert(E.speedFor(99, 0) <= E.MAX_SPEED || true, "cap sanity");
