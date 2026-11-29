@@ -1,405 +1,234 @@
+/* ENGINE-001 §2/§3/§4/§5: browser layer. Renderer reads ONLY engine state;
+ * sounds are pure Web Audio; hints toggle flips one class on #frame. */
 (function () {
+  "use strict";
+  var E = window.PadezhEngine;
   var canvas = document.getElementById("stage");
   var ctx = canvas.getContext("2d");
-  var scoreEl = document.getElementById("score");
-  var streakEl = document.getElementById("streak");
-  var explainEl = document.getElementById("explain");
+  var frameEl = document.getElementById("frame");
   var feedbackEl = document.getElementById("feedback-bar");
   var lanesEl = document.getElementById("lanes");
   var gameoverEl = document.getElementById("gameover");
   var finalScoreEl = document.getElementById("final-score");
   var reviewListEl = document.getElementById("review-list");
 
-  var isDesktop = window.matchMedia("(min-width: 900px)");
-  var LANES = isDesktop.matches ? 5 : 3;   // UIUX-002 §2: board columns == card count
-  var ROWS = 12;
-  var CELL = Math.floor(canvas.width / LANES);
-  var TOP_ROWS = 3;          // game over if pile reaches this row from top
-  var BASE_SPEED = 1.6;      // rows per second
-  var MAX_SPEED = 6;
-  var ENDINGS = ["л", "ла", "ло", "ли"];
-  var ENDINGS_KEYS = ["m", "f", "n", "pl"]; // index-aligned keys for target comparison
-  var TARGETS = ["m", "f", "n", "pl"];
-  var PRONOUNS = { m: "он", f: "она", n: "оно", pl: "они" };
   var PRONOUNS_EN = { m: "he", f: "she", n: "it", pl: "they" };
-
-  function pickTarget() {
-    return TARGETS[Math.floor(Math.random() * TARGETS.length)];
-  }
-
-  var data, level;
-  var lanes, score, streak, block, mistakes, gameOver, flashText, lastTime;
-  var dropTimer = 0;
-  var showEnglish = true;
+  var state = null;
+  var laneEls = [];
+  var lastTs = 0;
   var soundOn = false;
   var audioCtx = null;
-  var laneEls = [];
-  var answeredOnce = false;
-  var cheatsheetEl = document.getElementById("cheatsheet");
-  function collapseCheat() {
-    if (!cheatsheetEl) return;
-    cheatsheetEl.hidden = true;
-    var t = document.getElementById("cheat-toggle");
-    if (t) t.setAttribute("aria-pressed", "false");
-  }
 
-  function pickVerb(exclude) {
-    exclude = exclude || {};
-    var pool = data.verbs.filter(function (v) { return !exclude[v.infinitive]; });
-    if (!pool.length) pool = data.verbs;
-    var weights = pool.map(function (v) { return 1 + (mistakes[v.infinitive] || 0) * 2; });
-    var total = weights.reduce(function (a, b) { return a + b; }, 0);
-    var r = Math.random() * total;
-    for (var i = 0; i < pool.length; i++) {
-      r -= weights[i];
-      if (r <= 0) return pool[i];
-    }
-    return pool[0];
+  // ---------- sounds (Web Audio, no files, original 8-bit voices) ----------
+  function tone(freq, start, dur, type, vol) {
+    if (!audioCtx) return;
+    var t0 = audioCtx.currentTime + start;
+    var osc = audioCtx.createOscillator();
+    var g = audioCtx.createGain();
+    osc.type = type || "square";
+    osc.frequency.setValueAtTime(freq, t0);
+    g.gain.setValueAtTime(vol == null ? 0.12 : vol, t0);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+    osc.connect(g); g.connect(audioCtx.destination);
+    osc.start(t0); osc.stop(t0 + dur + 0.02);
   }
+  var SFX = {
+    rotate:   function () { tone(880, 0, 0.05, "square", 0.06); },
+    correct:  function () { [523, 659, 784].forEach(function (f, i) { tone(f, i * 0.07, 0.09, "square"); }); },
+    wrong:    function () { tone(220, 0, 0.18, "sawtooth", 0.1); tone(160, 0.09, 0.18, "sawtooth", 0.1); },
+    gameover: function () { [392, 330, 262, 196].forEach(function (f, i) { tone(f, i * 0.22, 0.28, "square", 0.1); }); },
+    levelup:  function () { [523, 784, 1046].forEach(function (f, i) { tone(f, i * 0.09, 0.12, "square"); }); tone(1046, 0.3, 0.25, "square"); }
+  };
+  function playSfx(name) { if (soundOn && SFX[name]) { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); SFX[name](); } }
 
-  // UIUX-002 §3: never pick a verb already shown on another lane
-  function pickVerbOnLanes() {
-    var exclude = {};
-    for (var i = 0; i < lanes.length; i++) exclude[lanes[i].verb.infinitive] = true;
-    return pickVerb(exclude);
-  }
-
-  function addReview(lane, wrongEnding) {
-    if (!reviewListEl) return;
-    var verb = lane.verb;
-    var tk = ["m","f","n","pl"].indexOf(lane.target); var correct = tk >= 0 ? verb.forms[lane.target] : verb.forms.m;
-    var key = "review-" + verb.infinitive;
-    var li = document.getElementById(key);
-    if (!li) { li = document.createElement("span"); li.id = key; li.style.display = "block"; reviewListEl.appendChild(li); }
-    li.textContent = wrongEnding + " ✗ → " + correct;
-    var rp = document.getElementById("review");
-    if (rp) rp.hidden = false;
-  }
-
+  // ---------- lane cards (rebuilt only when a lane's verb changes) ----------
   function laneCard(lane) {
     var div = document.createElement("div");
     div.className = "lane";
-    var p = document.createElement("span");
-    p.className = "pronoun";
-    p.textContent = PRONOUNS[lane.target];
-    var g = document.createElement("span");
-    g.className = "gloss pronoun-gloss";
-    g.textContent = PRONOUNS_EN[lane.target];
-    var s = document.createElement("span");
-    s.className = "stem";
-    s.textContent = lane.verb.past_stem + "-___";
-    div.appendChild(p);
-    div.appendChild(g);
-    div.appendChild(s);
-    if (lane.verb.meaning_en) {
-      var m = document.createElement("span");
-      m.className = "gloss meaning-gloss";
-      m.textContent = lane.verb.meaning_en;
-      div.appendChild(m);
-    }
+    function add(cls, txt) { var s = document.createElement("span"); s.className = cls; s.textContent = txt; div.appendChild(s); }
+    add("pronoun", E.PRONOUNS[lane.target]);
+    add("gloss pronoun-gloss", PRONOUNS_EN[lane.target]);
+    add("stem", lane.verb.past_stem + "-___");
+    if (lane.verb.meaning_en) add("gloss meaning-gloss", lane.verb.meaning_en);
     return div;
   }
-
-  function buildLanes() {
-    lanesEl.innerHTML = "";
-    lanes = [];
-    laneEls = [];
-    for (var i = 0; i < LANES; i++) {
-      var verb = pickVerbOnLanes();
-      lanes.push({ verb: verb, pile: [], target: pickTarget() });
-      var div = laneCard(lanes[i]);
-      laneEls.push(div);
-      lanesEl.appendChild(div);
+  function syncLaneCards() {
+    while (laneEls.length < state.lanes.length) {
+      var d = laneCard(state.lanes[laneEls.length]);
+      laneEls.push(d); lanesEl.appendChild(d);
     }
-    renderMeter();
-  }
-
-  function speed() {
-    return Math.min(MAX_SPEED, BASE_SPEED + score * 0.15);
-  }
-
-  function spawnBlock() {
-    block = { lane: Math.floor(LANES / 2), row: 0, endingIdx: 0 };
-    renderNextPreview();
-  }
-
-  function currentEnding() { return ENDINGS[block.endingIdx]; }
-
-  function rotate() {
-    if (gameOver) return;
-    block.endingIdx = (block.endingIdx + 1) % ENDINGS.length; // -л → -ла → -ло → -ли → -л
-    renderNextPreview();
-    draw();
-  }
-
-  function move(dir) {
-    if (gameOver) return;
-    block.lane = Math.max(0, Math.min(LANES - 1, block.lane + dir));
-    draw();
-  }
-
-  function showExplanation(text) {
-    flashText = text;
-    if (!explainEl) return; // UIUX-002: single feedback bar owns visible text now
-    explainEl.textContent = text;
-    clearTimeout(showExplanation._t);
-    showExplanation._t = setTimeout(function () {
-      if (flashText === text) { flashText = ""; explainEl.textContent = ""; }
-    }, 2500);
-  }
-
-  function showFeedback(text, correct) {
-    feedbackEl.textContent = text;
-    feedbackEl.classList.toggle("correct", correct);
-    // UIUX-002 §4: cheat sheet auto-collapses after the first answered round
-    if (!answeredOnce) {
-      answeredOnce = true;
-      if (showEnglish && !cheatsheetEl.hidden) collapseCheat();
-    }
-    clearTimeout(showFeedback._t);
-    showFeedback._t = setTimeout(function () {
-      if (feedbackEl.textContent === text) feedbackEl.textContent = "";
-    }, 2000);
-  }
-
-  function beep(freq, dur, type) {
-    if (!soundOn) return;
-    try {
-      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-      var osc = audioCtx.createOscillator();
-      var gain = audioCtx.createGain();
-      osc.type = type || "sine";
-      osc.frequency.value = freq;
-      gain.gain.value = 0.15;
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start();
-      osc.stop(audioCtx.currentTime + dur);
-    } catch (e) { /* no audio support */ }
-  }
-
-  function lockBlock() {
-    var lane = lanes[block.lane];
-    var ending = currentEnding();
-    var key = ENDINGS_KEYS[block.endingIdx]; // "m"|"f"|"n"|"pl" — same domain as lane.target
-
-    if (key === lane.target) {
-      var word = lane.verb.past_stem + ending; // full word, e.g. читала
-      score += 1;
-      streak += 1;
-      scoreEl.textContent = score;
-      streakEl.textContent = streak;
-      showFeedback(PRONOUNS[lane.target] + " → " + level.explanations[lane.target], true);
-      showExplanation(word + " ✓ — " + level.explanations[lane.target]);
-      beep(660, 0.12, "triangle");
-      lane.pile = []; // success animation: lane clears, new verb
-      var div = laneEls[block.lane];
-      div.classList.add("flash");
-      setTimeout(function () { div.classList.remove("flash"); }, 400);
-      lane.verb = pickVerbOnLanes();
-      lane.target = pickTarget();
-      var fresh = laneCard(lane);
-      lanesEl.replaceChild(fresh, div);
-      laneEls[block.lane] = fresh;
-    } else {
-      streak = 0;
-      streakEl.textContent = streak;
-      mistakes[lane.verb.infinitive] = (mistakes[lane.verb.infinitive] || 0) + 1;
-      addReview(lane, currentEnding());
-      lane.pile.push({ row: block.row, ending: ending });
-      showFeedback(PRONOUNS[lane.target] + " → " + level.explanations[lane.target], false);
-      showExplanation(lane.verb.explanation || level.explanations[lane.target]);
-      beep(120, 0.25, "square");
-      var d = laneEls[block.lane];
-      if (d && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        d.classList.add("shake");
-        setTimeout(function () { d.classList.remove("shake"); }, 350);
+    for (var i = 0; i < state.lanes.length; i++) {
+      if (laneEls[i].dataset.verb !== state.lanes[i].verb.infinitive + "|" + state.lanes[i].target) {
+        laneEls[i].dataset.verb = state.lanes[i].verb.infinitive + "|" + state.lanes[i].target;
+        var fresh = laneCard(state.lanes[i]);
+        lanesEl.replaceChild(fresh, laneEls[i]);
+        laneEls[i] = fresh;
       }
-      renderMeter();
-      if (lane.pile.length >= ROWS - TOP_ROWS) { endGame(); return; }
     }
-
-    spawnBlock();
-    draw();
   }
 
-  function endGame() {
-    gameOver = true;
-    finalScoreEl.textContent = "СЧЁТ: " + score;
-    gameoverEl.hidden = false;
-    beep(440, 0.3, "sine");
-    setTimeout(function () { beep(220, 0.4, "sine"); }, 250);
-  }
-
-  function restart() {
-    score = 0;
-    streak = 0;
-    scoreEl.textContent = "0";
-    "0";
-    streakEl.textContent = "0";
-    "0";
-    mistakes = {};
-    gameOver = false;
-    gameoverEl.hidden = true;
-    buildLanes();
-    spawnBlock();
-    draw();
-  }
-
-  function renderNextPreview() {
-    var el = document.getElementById("next-preview");
-    if (el && block) el.textContent = "-" + currentEnding();
-  }
-
-  function renderMeter() {
-    var bars = document.getElementById("meter-bars");
-    if (!bars) return;
-    bars.innerHTML = "";
-    var max = 0;
-    for (var i = 0; i < LANES; i++) {
-      var bar = document.createElement("span");
-      bar.className = "meter-bar";
-      var fill = document.createElement("i");
-      fill.style.width = Math.min(100, (lanes[i].pile.length / (ROWS - TOP_ROWS)) * 100) + "%";
-      bar.appendChild(fill);
-      bars.appendChild(bar);
-      max = Math.max(max, lanes[i].pile.length);
-    }
-    var meterEl = document.getElementById("meter-max"); if (meterEl) meterEl.textContent = max + "/" + (ROWS - TOP_ROWS);
-  }
-
-  function tick(now) {
-    if (gameOver) return;
-    var dt = (now - lastTime) / 1000;
-    lastTime = now;
-    dropTimer += dt * speed();
-    while (dropTimer >= 1) {
-      dropTimer -= 1;
-      block.row += 1;
-      if (block.row >= ROWS) lockBlock();
-    }
-    draw();
-    requestAnimationFrame(tick);
-  }
-
+  // ---------- renderer: reads state only ----------
+  function cellH() { return canvas.height / E.BOARD_ROWS; }   // BOARD_ROWS: the single constant
   function draw() {
-    ctx.fillStyle = "#f4ecdc"; // cream
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    ctx.strokeStyle = "rgba(26,26,26,0.35)";
-    ctx.lineWidth = 2;
-    for (var i = 1; i < LANES; i++) {
-      ctx.beginPath();
-      ctx.moveTo(i * CELL, 0);
-      ctx.lineTo(i * CELL, canvas.height);
-      ctx.stroke();
+    var s = state, W = canvas.width, H = canvas.height, cw = W / s.lanes.length, ch = cellH();
+    ctx.fillStyle = "#f4ecdc"; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = "rgba(26,26,26,0.35)"; ctx.lineWidth = 2;
+    for (var i = 1; i < s.lanes.length; i++) { ctx.beginPath(); ctx.moveTo(i * cw, 0); ctx.lineTo(i * cw, H); ctx.stroke(); }
+    // even rows matching the pile limit, from the bottom (UIUX-002 §5)
+    for (var r = 1; r <= E.PILE_LIMIT; r++) {
+      var y = H - r * ch;
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
     }
-
-    for (var j = 0; j < LANES; j++) {
-      var x = j * CELL;
-      lanes[j].pile.forEach(function (b) {
-        drawBlock(x, b.row, b.ending, "#1a1a1a");
+    function block(x, y, ending, color) {
+      ctx.fillStyle = color; ctx.fillRect(x + 3, y + 3, cw - 6, ch - 6);
+      ctx.fillStyle = "#f4ecdc"; ctx.font = "bold 15px system-ui, sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(ending, x + cw / 2, y + ch / 2);
+    }
+    for (var j = 0; j < s.lanes.length; j++) {
+      s.lanes[j].pile.forEach(function (ending, k) {
+        block(j * cw, H - (k + 1) * ch, "-" + ending, "#1a1a1a");
       });
     }
-    if (!gameOver) drawBlock(block.lane * CELL, block.row, "-" + currentEnding(), "#C1121F");
-
-    // UIUX-002 §5: even rows matching the 9-row pile limit (ROWS - TOP_ROWS), measured from the bottom
-    ctx.strokeStyle = "rgba(26,26,26,0.35)";
-    ctx.lineWidth = 2;
-    for (var r = 1; r <= ROWS - TOP_ROWS; r++) {
-      var y = canvas.height - r * CELL;
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(canvas.width, y);
-      ctx.stroke();
-    }
-
-    if (!gameOver) drawDots(block.lane * CELL, block.row, block.endingIdx);
-  }
-
-  function drawBlock(x, row, ending, color) {
-    var y = row * CELL;
-    ctx.fillStyle = color;
-    ctx.fillRect(x + 3, y + 3, CELL - 6, CELL - 6);
-    ctx.fillStyle = "#f4ecdc";
-    ctx.font = "bold 15px system-ui, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(ending, x + CELL / 2, y + CELL / 2);
-  }
-
-  function drawDots(x, row, idx) {
-    var y = row * CELL;
-    ctx.fillStyle = "#f4ecdc";
-    for (var i = 0; i < ENDINGS.length; i++) {
-      ctx.beginPath();
-      ctx.arc(x + 6 + i * 8, y + CELL - 8, i === idx ? 3 : 2, 0, Math.PI * 2);
-      ctx.fill();
+    if (s.status !== "over") {
+      var bx = s.block.lane * cw, by = s.block.y * ch;
+      block(bx, by, "-" + E.ENDINGS[s.block.endingIdx], "#C1121F");
+      ctx.fillStyle = "#f4ecdc";
+      for (var d = 0; d < E.ENDINGS.length; d++) {
+        ctx.beginPath();
+        ctx.arc(bx + 6 + d * 8, by + ch - 8, d === s.block.endingIdx ? 3 : 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 
-  // Controls: keyboard
+  // ---------- HUD / feedback: also state-driven, never undefined ----------
+  var hud = {
+    score: document.getElementById("score"),
+    streak: document.getElementById("streak"),
+    pileMax: document.getElementById("pile-max"),
+    next: document.getElementById("next-preview")
+  };
+  function syncHud() {
+    var s = state;
+    hud.score.textContent = String(s.score);
+    hud.streak.textContent = String(s.streak);
+    var maxPile = 0;
+    for (var i = 0; i < s.lanes.length; i++) maxPile = Math.max(maxPile, s.lanes[i].pile.length);
+    if (hud.pileMax) hud.pileMax.textContent = maxPile + "/" + E.PILE_LIMIT;
+    if (hud.next) hud.next.textContent = "-" + E.ENDINGS[s.block ? s.nextEndingIdx : 0];
+    var fb = s.feedback || {};
+    feedbackEl.textContent = fb.text == null ? "" : String(fb.text);   // ENGINE-001: never "undefined"
+    feedbackEl.classList.toggle("correct", fb.correct === true);
+    if (fb.text && s.time - (fb.at || 0) > 2.5) feedbackEl.textContent = "";
+  }
+  function syncReview() {
+    if (!reviewListEl) return;
+    reviewListEl.innerHTML = "";
+    var seen = {};
+    state.review.slice(-6).forEach(function (r) {
+      if (seen[r.infinitive]) return; seen[r.infinitive] = true;
+      var li = document.createElement("span");
+      li.style.display = "block";
+      li.textContent = r.wrongEnding + " ✗ → " + r.correct;
+      reviewListEl.appendChild(li);
+    });
+    var rp = document.getElementById("review");
+    if (rp) rp.hidden = state.review.length === 0;
+  }
+
+  // ---------- event consumption ----------
+  function consumeEvents() {
+    var evs = state.events; state.events = [];
+    evs.forEach(function (e) {
+      if (SFX[e.ev]) playSfx(e.ev);
+      if (e.ev === "correct" || e.ev === "wrong") {
+        var d = laneEls[e.lane];
+        if (d && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          var cls = e.ev === "correct" ? "flash" : "shake";
+          d.classList.add(cls);
+          setTimeout(function () { d.classList.remove(cls); }, 400);
+        }
+      }
+      if (e.ev === "gameover") {
+        finalScoreEl.textContent = "СЧЁТ: " + state.score;
+        gameoverEl.hidden = false;
+      }
+      if (e.ev === "restart" || e.ev === "resume") gameoverEl.hidden = true;
+    });
+  }
+
+  // ---------- main loop: rAF -> engine.update, fixed timestep inside ----------
+  function frame(ts) {
+    var dt = lastTs ? Math.min(0.25, (ts - lastTs) / 1000) : 0;
+    lastTs = ts;
+    if (state.status === "running") E.update(state, null, dt);
+    consumeEvents();
+    syncLaneCards();
+    syncHud();
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- controls ----------
+  var pauseBtn = document.getElementById("pause-toggle");
+  function setPauseLabel(paused) {
+    if (pauseBtn) { pauseBtn.textContent = paused ? "▶" : "⏸"; pauseBtn.setAttribute("aria-pressed", String(paused)); }
+  }
+  function doPause() { if (state.status === "running") { E.update(state, { pause: true }, 0); setPauseLabel(true); } }
+  function doResume() { if (state.status === "paused") { E.update(state, { resume: true }, 0); setPauseLabel(false); } }
+  function doRestart() { E.update(state, { restart: true }, 0); gameoverEl.hidden = true; setPauseLabel(false); syncReview(); }
+
+  // keydown = discrete edge input (engine treats one object as one action)
   document.addEventListener("keydown", function (e) {
-    if (gameOver) return;
-    if (e.key === "ArrowLeft") move(-1);
-    else if (e.key === "ArrowRight") move(1);
-    else if (e.key === "ArrowUp") rotate();
-    else if (e.key === "ArrowDown") { dropTimer += 1; draw(); } // soft drop
+    var map = { ArrowLeft: { left: true }, ArrowRight: { right: true }, ArrowUp: { rotate: true }, ArrowDown: { softDrop: true } };
+    if (map[e.key]) { E.update(state, map[e.key], 0); e.preventDefault(); }
+    else if (e.key === "p" || e.key === "P" || e.key === "з") { state.status === "paused" ? doResume() : doPause(); setPauseLabel(state.status === "paused"); }
   });
-
-  // Controls: pointer + touch fallback, on-screen buttons
-  var tapStart = null;
-  canvas.addEventListener("pointerdown", function (e) {
-    tapStart = { x: e.clientX };
-    rotate();
-  });
-  canvas.addEventListener("pointerup", function (e) {
-    if (!tapStart) return;
-    var dx = e.clientX - tapStart.x;
-    if (Math.abs(dx) > 40) move(dx > 0 ? 1 : -1);
-    tapStart = null;
-  });
-  document.addEventListener("touchstart", function (e) {
-    if (!window.PointerEvent) { // fallback for browsers without pointer events
-      tapStart = { x: e.touches[0].clientX };
-      rotate();
-    }
-  }, { passive: true });
 
   document.querySelectorAll("#controls button").forEach(function (btn) {
     btn.addEventListener("click", function () {
       var act = btn.dataset.act;
-      if (act === "left") move(-1);
-      else if (act === "right") move(1);
-      else if (act === "rotate") rotate();
-      else if (act === "drop") { dropTimer += 1; draw(); }
+      if (act === "pause") { state.status === "paused" ? doResume() : doPause(); setPauseLabel(state.status === "paused"); return; }
+      var inp = { left: { left: true }, right: { right: true }, rotate: { rotate: true }, drop: { softDrop: true } }[act];
+      if (inp) E.update(state, inp, 0);
     });
   });
+  document.getElementById("restart").addEventListener("click", doRestart);
 
-  document.getElementById("restart").addEventListener("click", restart);
+  // auto-pause when tab hidden (ENGINE-001 §3)
+  document.addEventListener("visibilitychange", function () { if (document.hidden) { doPause(); setPauseLabel(true); } });
 
-  if (showEnglish && isDesktop.matches && cheatsheetEl) { // UIUX-002 §4: visible while hints ON until first round
-    cheatsheetEl.hidden = false;
-    var ct0 = document.getElementById("cheat-toggle"); if (ct0) ct0.setAttribute("aria-expanded", "true");
-  }
-
-  var beginnerBtn = document.getElementById("beginner-toggle");
-  beginnerBtn.addEventListener("click", function () {
-    showEnglish = !showEnglish;
-    beginnerBtn.setAttribute("aria-pressed", String(showEnglish));
-    beginnerBtn.textContent = showEnglish ? "Hints: ON" : "Hints: OFF"; // UIUX-002 §7
-    document.body.classList.toggle("no-english", !showEnglish);
+  // canvas touch: tap = rotate, swipe = move lane
+  var tapStart = null;
+  canvas.addEventListener("pointerdown", function (e) { tapStart = { x: e.clientX }; E.update(state, { rotate: true }, 0); });
+  canvas.addEventListener("pointerup", function (e) {
+    if (!tapStart) return;
+    var dx = e.clientX - tapStart.x;
+    if (Math.abs(dx) > 40) E.update(state, dx > 0 ? { right: true } : { left: true }, 0);
+    tapStart = null;
   });
+
+  // ---------- hints: ONE class on the container, no layout logic ----------
+  var frameBox = document.getElementById("frame");
+  var beginnerBtn = document.getElementById("beginner-toggle");
+  function setHints(on) {
+    frameBox.classList.toggle("hints-off", !on);
+    beginnerBtn.setAttribute("aria-pressed", String(on));
+    beginnerBtn.textContent = on ? "Hints: ON" : "Hints: OFF";
+  }
+  beginnerBtn.addEventListener("click", function () { setHints(frameBox.classList.contains("hints-off")); });
 
   var soundBtn = document.getElementById("sound-toggle");
   soundBtn.addEventListener("click", function () {
     soundOn = !soundOn;
     soundBtn.setAttribute("aria-pressed", String(soundOn));
     soundBtn.textContent = soundOn ? "🔊" : "🔇";
+    if (soundOn) { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); playSfx("rotate"); }
   });
 
   var cheatBtn = document.getElementById("cheat-toggle");
-  cheatBtn.addEventListener("click", function () {
+  if (cheatBtn) cheatBtn.addEventListener("click", function () {
     var sheet = document.getElementById("cheatsheet");
     var open = cheatBtn.getAttribute("aria-expanded") === "true";
     cheatBtn.setAttribute("aria-expanded", String(!open));
@@ -407,23 +236,17 @@
     cheatBtn.textContent = open ? "ШПАРГАЛКА ▸" : "ШПАРГАЛКА ▾";
   });
 
+  // ---------- boot ----------
   window.PadezhGame = {
     start: function (levelData) {
-      level = levelData;
-      data = level;
-      mistakes = {};
-      score = 0;
-      streak = 0;
-      gameOver = false;
-      buildLanes();
-      spawnBlock();
-      lastTime = performance.now();
-      requestAnimationFrame(tick);
+      var laneCount = window.matchMedia("(min-width: 900px)").matches ? 5 : 3;
+      state = E.createState({ data: levelData, laneCount: laneCount });
+      gameoverEl.hidden = true;
+      lastTs = 0;
+      requestAnimationFrame(frame);   // `frame` is the rAF loop function
     },
-    // exposed for test pass / programmatic verification
-    _state: function () { return { score: score, speed: speed(), block: block, lanes: lanes, gameOver: gameOver }; }
+    _state: function () { return state; }
   };
-
   window.PadezhDataLoader.loadLevel(window.PADEZH_LEVELS[0], function (levelData) {
     window.PadezhGame.start(levelData);
   });

@@ -80,7 +80,7 @@ body {
 /* UIUX-002 §7: Russian label + small English gloss beneath */
 .label { display: inline-flex; flex-direction: column; line-height: 1.25; }
 .gloss { font-size: 11px; font-weight: 400; text-transform: none; letter-spacing: 0.02em; }
-body.no-english .gloss { display: none; }
+#frame.hints-off .gloss { display: none; }
 
 @media (max-width: 899px) {
   #poster-head .subtitle { margin: 6px 0 6px; font-size: 13px; letter-spacing: 0.08em; }
@@ -157,7 +157,7 @@ body.no-english .gloss { display: none; }
 .lane .stem { font-size: 14px; font-weight: 700; text-transform: none; }       /* UIUX-002 §10 */
 .lane .gloss, .gloss { color: #4c4335; font-size: 12px; }
 
-body.no-english .gloss { display: none; }
+#frame.hints-off .gloss { display: none; }
 
 .lane.flash { background: var(--red); color: var(--ink-on-red); }
 .lane.flash .gloss { color: var(--ink-on-red); }
@@ -171,7 +171,7 @@ body.no-english .gloss { display: none; }
   80% { transform: translateX(3px); }
 }
 
-#controls { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
+#controls { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 10px; }
 
 #controls button {
   font-size: 20px;
