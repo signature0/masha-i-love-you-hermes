@@ -18,7 +18,7 @@
   var lastTs = 0;
   var soundOn = false;
   var audioCtx = null;
-  var feedbackShownAt = 0, lastFeedbackText = "";
+  var feedbackShownAt = 0, lastFeedbackText = "", HOLD_MS = 2500;
 
   // ---------- sounds (Web Audio, no files, original 8-bit voices) ----------
   function tone(freq, start, dur, type, vol) {
@@ -34,11 +34,13 @@
     osc.start(t0); osc.stop(t0 + dur + 0.02);
   }
   var SFX = {
-    rotate:   function () { tone(880, 0, 0.05, "square", 0.06); },
-    correct:  function () { [523, 659, 784].forEach(function (f, i) { tone(f, i * 0.07, 0.09, "square"); }); },
-    wrong:    function () { tone(220, 0, 0.18, "sawtooth", 0.1); tone(160, 0.09, 0.18, "sawtooth", 0.1); },
-    gameover: function () { [392, 330, 262, 196].forEach(function (f, i) { tone(f, i * 0.22, 0.28, "square", 0.1); }); },
-    levelup:  function () { [523, 784, 1046].forEach(function (f, i) { tone(f, i * 0.09, 0.12, "square"); }); tone(1046, 0.3, 0.25, "square"); }
+    rotate:         function () { tone(880, 0, 0.05, "square", 0.06); },
+    answerCorrect:  function () { [523, 659, 784].forEach(function (f, i) { tone(f, i * 0.07, 0.09, "square"); }); },
+    answerWrong:    function () { tone(220, 0, 0.18, "sawtooth", 0.1); tone(160, 0.09, 0.18, "sawtooth", 0.1); },
+    mistakeCleared: function () { tone(1046, 0, 0.06, "square", 0.07); },
+    rowCleared:     function () { [784, 988].forEach(function (f, i) { tone(f, i * 0.08, 0.1, "square"); }); },
+    gameOver:       function () { [392, 330, 262, 196].forEach(function (f, i) { tone(f, i * 0.22, 0.28, "square", 0.1); }); },
+    levelUp:        function () { [523, 784, 1046].forEach(function (f, i) { tone(f, i * 0.09, 0.12, "square"); }); tone(1046, 0.3, 0.25, "square"); }
   };
   function playSfx(name) { if (soundOn && SFX[name]) { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); SFX[name](); } }
 
@@ -93,8 +95,9 @@
       ctx.fillText(ending, x + cw / 2, y + cw / 2);
     }
     for (var j = 0; j < s.lanes.length; j++) {
-      s.lanes[j].pile.forEach(function (ending, k) {
-        block(j * cw, H - (k + 1) * cw, "-" + ending, "#1a1a1a");   // squares stack from the floor
+      s.lanes[j].pile.forEach(function (cell, k) {
+        // RULES-001 §1: mistake block shows the wrong ending; reddish tint marks it as a mistake
+        block(j * cw, H - (k + 1) * cw, "-" + cell.wrong, "#5a1d24");
       });
     }
     if (s.status !== "over") {
@@ -126,12 +129,18 @@
     if (hud.pileMax) hud.pileMax.textContent = maxLane + "/" + E.PILE_LIMIT;
     if (hud.next) hud.next.textContent = "-" + E.ENDINGS[s.block ? s.nextEndingIdx : 0];
     var fb = s.feedback || {};
-    // CLEANUP-001: hold the message ~2.5s of REAL time after it appears (wall clock, not sim
-    // time — sim pauses with the game and would freeze or hide the text unpredictably).
-    if (fb.text) feedbackShownAt = feedbackShownAt || performance.now();
-    var shownMs = fb.text ? performance.now() - feedbackShownAt : 1e9;
-    if (fb.text !== lastFeedbackText) { feedbackShownAt = performance.now(); shownMs = 0; lastFeedbackText = fb.text; }
-    var visible = fb.text != null && shownMs < 2500 ? String(fb.text) : "";
+    // RULES-001: the wrong-answer feedback shares the engine's learn-pause timer — one clock,
+    // sim time, frozen while paused. The correct answer stays visible exactly as long as
+    // gravity is frozen; it can never vanish while a block could not have fallen anyway.
+    // only a WRONG answer is tied to the learn pause (learnUntil); other messages use wall clock.
+    var remaining = (fb.correct === false && s.learnUntil > s.time) ? (s.learnUntil - s.time) * 1000 : -1;
+    var visible = "";
+    if (fb.text != null && String(fb.text).length > 0) {
+      var holdMs = remaining >= 0 ? remaining
+        : Math.max(0, HOLD_MS - (performance.now() - feedbackShownAt));
+      if (fb.text !== lastFeedbackText) { feedbackShownAt = performance.now(); if (remaining < 0) holdMs = HOLD_MS; lastFeedbackText = fb.text; }
+      if (holdMs > 0) visible = String(fb.text);
+    }
     feedbackEl.textContent = visible;   // ENGINE-001: never "undefined"
     feedbackEl.classList.toggle("correct", fb.correct === true);
   }
@@ -155,18 +164,27 @@
     var evs = state.events; state.events = [];
     evs.forEach(function (e) {
       if (SFX[e.ev]) playSfx(e.ev);
-      if (e.ev === "correct" || e.ev === "wrong") {
+      if (e.ev === "answerCorrect" || e.ev === "answerWrong") {
         var d = laneEls[e.lane];
         if (d && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-          var cls = e.ev === "correct" ? "flash" : "shake";
+          var cls = e.ev === "answerCorrect" ? "flash" : "shake";
           d.classList.add(cls);
           setTimeout(function () { d.classList.remove(cls); }, 400);
         }
       }
-      if (e.ev === "gameover") {
+      if (e.ev === "gameOver") {
         finalScoreEl.textContent = "СЧЁТ: " + state.score;
         gameoverEl.hidden = false;
       }
+      if (e.ev === "mistakeCleared" && laneEls[e.lane]) {
+        laneEls[e.lane].classList.add("flash");
+        setTimeout(function () { laneEls[e.lane] && laneEls[e.lane].classList.remove("flash"); }, 400);
+      }
+      if (e.ev === "rowCleared") (e.lanes || []).forEach(function (li) {
+        if (!laneEls[li]) return;
+        laneEls[li].classList.add("flash");
+        setTimeout(function () { laneEls[li] && laneEls[li].classList.remove("flash"); }, 400);
+      });
       if (e.ev === "restart" || e.ev === "resume") gameoverEl.hidden = true;
     });
   }
