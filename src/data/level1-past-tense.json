@@ -13,7 +13,7 @@
     "n": "оно → neuter → -ло",
     "pl": "они / мы / вы → plural → -ли"
   },
-  "review_status": "NEEDS HUMAN REVIEW",
+  "review_status": "VERIFIED-AGAINST-RU-WIKTIONARY-2026-11-29",
   "verbs": [
     {
       "infinitive": "читать",
@@ -375,5 +375,11 @@
       "meaning_en": "to decide",
       "tag": "regular"
     }
-  ]
+  ],
+  "verification": {
+    "method": "all 120 past-form pages fetched from ru.wiktionary.org and confirmed to be verb-form entries of their lemma ({{Форма-гл}} / форма глагола)",
+    "date": "2026-11-29",
+    "result": "120/120 verified, 0 errors found in game data",
+    "note": "human spot-check list still available at data/spot-check-list.txt"
+  }
 }

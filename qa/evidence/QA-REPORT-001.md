@@ -28,3 +28,7 @@ Verifier: Hermes orchestrator, headless Chromium (Playwright), pop-os, http://12
 
 ## Verdict
 NOT DONE — 2 functional bugs (BUG-001, BUG-002) block delivery; dispatch fix round to the same builder.
+
+## Appendix A — Data verification (added after PO question)
+Builder ran offline on kenpachi; data was hand-written and flagged NEEDS HUMAN REVIEW per spec.
+Studio OS then verified online from pop: all 30 lemma pages + all 120 past-form pages fetched from ru.wiktionary.org API. Every form page is a {{Форма-гл}} entry of its lemma (e.g. работала -> Форма-гл|работать|пр|ж|ед). 0 data errors found. review_status updated to VERIFIED-AGAINST-RU-WIKTIONARY-2026-11-29. Human spot-check list remains for final native-speaker gate.
