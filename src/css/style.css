@@ -83,6 +83,7 @@ body {
   padding: 6px 4px;
   border-left: 4px solid var(--red);
   overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -132,3 +133,5 @@ body {
   #frame { padding: 10px; }
   #controls button { padding: 16px 0; }
 }
+
+@media (max-width: 480px) { .lane { font-size: 9px; padding: 6px 2px; } }

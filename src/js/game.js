@@ -14,6 +14,13 @@
   var BASE_SPEED = 1.6;      // rows per second
   var MAX_SPEED = 6;
   var ENDINGS = ["л", "ла", "ло", "ли"];
+  var ENDINGS_KEYS = ["m", "f", "n", "pl"]; // index-aligned keys for target comparison
+  var TARGETS = ["m", "f", "n", "pl"];
+  var PRONOUNS = { m: "он", f: "она", n: "оно", pl: "они" };
+
+  function pickTarget() {
+    return TARGETS[Math.floor(Math.random() * TARGETS.length)];
+  }
 
   var data, level;
   var lanes, score, block, mistakes, gameOver, flashText, lastTime;
@@ -36,10 +43,10 @@
     lanes = [];
     for (var i = 0; i < LANES; i++) {
       var verb = pickVerb();
-      lanes.push({ verb: verb, pile: [] });
+      lanes.push({ verb: verb, pile: [], target: pickTarget() });
       var div = document.createElement("div");
       div.className = "lane";
-      div.textContent = verb.past_stem + "- · " + verb.infinitive;
+      div.textContent = verb.past_stem + "- · " + PRONOUNS[lanes[i].target];
       lanesEl.appendChild(div);
     }
   }
@@ -78,28 +85,27 @@
   function lockBlock() {
     var lane = lanes[block.lane];
     var ending = currentEnding();
-    var key = ENDINGS.indexOf(ending);
-    var expectedKey = ["m", "f", "n", "pl"][key];
-    var verb = lane.verb;
+    var key = ENDINGS_KEYS[block.endingIdx]; // "m"|"f"|"n"|"pl" — same domain as lane.target
 
-    var word = verb.past_stem + ending; // full word, e.g. читала
-    if (verb.forms[expectedKey] === word) {
+    if (key === lane.target) {
+      var word = lane.verb.past_stem + ending; // full word, e.g. читала
       score += 1;
       scoreEl.textContent = score;
-      showExplanation(word + " ✓ — " + level.explanations[expectedKey]);
+      showExplanation(word + " ✓ — " + level.explanations[lane.target]);
       lane.pile = []; // success animation: lane clears, new verb
       var div = lanesEl.children[block.lane];
       div.classList.add("flash");
       setTimeout(function () { div.classList.remove("flash"); }, 400);
       lane.verb = pickVerb();
-      div.textContent = lane.verb.past_stem + "- · " + lane.verb.infinitive;
+      lane.target = pickTarget();
+      div.textContent = lane.verb.past_stem + "- · " + PRONOUNS[lane.target];
     } else {
-      mistakes[verb.infinitive] = (mistakes[verb.infinitive] || 0) + 1;
+      mistakes[lane.verb.infinitive] = (mistakes[lane.verb.infinitive] || 0) + 1;
       lane.pile.push({ row: block.row, ending: ending });
-      showExplanation(verb.explanation || level.explanations[expectedKey]);
+      showExplanation(lane.verb.explanation || level.explanations[lane.target]);
+      if (lane.pile.length >= ROWS - TOP_ROWS) { endGame(); return; }
     }
 
-    if (block.row <= TOP_ROWS) { endGame(); return; }
     spawnBlock();
     draw();
   }

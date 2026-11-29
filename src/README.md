@@ -9,6 +9,8 @@ Tetris-style game teaching Russian past-tense endings: **-л** (он), **-ла**
 
 Controls: ArrowLeft/Right move, ArrowUp or tap rotates the ending (-л → -ла → -ло → -ли), ArrowDown soft drop. On phones: tap to rotate, swipe left/right to move, or use on-screen buttons. Playable at 390px viewport.
 
+Each lane shows a target ending label (`stem- · он/она/оно/они`); a dropped ending is correct only if it matches the lane's target. Game over triggers when a wrong block would stack above the danger line (pile height ≥ ROWS − TOP_ROWS).
+
 ## Add a new level (pure data addition)
 
 1. Create `data/levelN-<name>.json` with the same shape as Level 1 (`level_id`, `title`, `ending_set`, `explanations`, `verbs`).
