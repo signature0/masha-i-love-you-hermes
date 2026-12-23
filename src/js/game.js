@@ -185,6 +185,40 @@
     if (mem) chip(null, "всего ✗", mem.wrong + (mem.correct ? " / ✓" + mem.correct : ""));
     if (!rs && !mem) chip(null, "история", "чисто");
     if (lane.pile && lane.pile.length) chip("bad", "стопка", lane.pile.length);
+    // MISHIMA-STEAL-9: personal history — timeline of this verb from the answer log
+    if (window.PadezhHist) {
+      var hs = PadezhHist.summary(inf);
+      if (hs.wrong + hs.correct > 0) {
+        var hsec = document.createElement("div");
+        hsec.className = "lps-hist";
+        var htitle = document.createElement("p");
+        htitle.className = "lps-hist-title";
+        htitle.textContent = "ИСТОРИЯ ГЛАГОЛА";
+        hsec.appendChild(htitle);
+        var hline = document.createElement("p");
+        hline.className = "lps-hist-line";
+        var parts = [];
+        parts.push("✗ " + hs.wrong + " · ✓ " + hs.correct);
+        if (hs.streakOk > 1) parts.push("серия ✓ " + hs.streakOk);
+        if (hs.lastWrong) parts.push("последняя ошибка: " + PadezhHist.fmtDate(hs.lastWrong));
+        if (hs.lastCorrect) parts.push("последний верный: " + PadezhHist.fmtDate(hs.lastCorrect));
+        hline.textContent = parts.join(" · ");
+        hsec.appendChild(hline);
+        var evs = PadezhHist.recent(inf, 5);
+        if (evs.length) {
+          var ul = document.createElement("ul");
+          ul.className = "lps-hist-list";
+          evs.forEach(function (ev) {
+            var li = document.createElement("li");
+            li.className = ev.o ? "ok" : "bad";
+            li.textContent = (ev.o ? "✓ " : "✗ ") + PadezhHist.fmtDate(ev.t);
+            ul.appendChild(li);
+          });
+          hsec.appendChild(ul);
+        }
+        lanePopStatsEl.appendChild(hsec);
+      }
+    }
   }
   function lanePopOpen(i) {
     lanePopIdx = i;
@@ -535,6 +569,9 @@
       if (SFX[e.ev]) playSfx(e.ev);
       // MISHIMA-STEAL-2 §C: persist the lifetime memory map after every answer (cheap — 30 verbs)
       if (e.ev === "answerCorrect" || e.ev === "answerWrong") srSave();
+      // MISHIMA-STEAL-9: append to the personal answer log (timeline source for the UI)
+      if (e.ev === "answerCorrect" && window.PadezhHist) PadezhHist.record(e.verb, true);
+      if (e.ev === "answerWrong" && window.PadezhHist) PadezhHist.record(e.verb, false);
       if (e.ev === "answerCorrect" || e.ev === "answerWrong") {
         var d = laneEls[e.lane];
         if (d && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {

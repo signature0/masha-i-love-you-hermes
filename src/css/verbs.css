@@ -115,3 +115,17 @@
 #votd-section #votd { background: var(--bg-2); }
 .votd-forms { grid-template-columns: repeat(4, 1fr); }
 @media (max-width: 700px) { .votd-forms { grid-template-columns: 1fr 1fr; } }
+
+
+/* ---------- MISHIMA-STEAL-9 (list #9): personal accuracy badge ---------- */
+.v-acc {
+  margin-left: 0.35rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  font: 700 0.68rem/1.4 var(--body, inherit);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.v-acc.good { color: var(--ok); border-color: rgba(47, 158, 95, 0.45); }
+.v-acc.mid { color: var(--cream); }
+.v-acc.bad { color: var(--danger); border-color: rgba(224, 89, 42, 0.45); }

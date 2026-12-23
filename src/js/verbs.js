@@ -59,6 +59,17 @@
       if (window.PadezhTTS) window.PadezhTTS.speak(v.infinitive);
     });
     tdInf.appendChild(snd);
+    // MISHIMA-STEAL-9: personal accuracy badge from the answer log
+    if (window.PadezhHist) {
+      var hs = PadezhHist.summary(v.infinitive);
+      if (hs.wrong + hs.correct > 0) {
+        var acc = Math.round((hs.correct / (hs.wrong + hs.correct)) * 100);
+        var badge = el("span", "v-acc" + (acc >= 75 ? " good" : acc >= 50 ? " mid" : " bad"));
+        badge.textContent = acc + "%";
+        badge.title = "✓ " + hs.correct + " / ✗ " + hs.wrong + " · последняя ошибка: " + PadezhHist.fmtDate(hs.lastWrong);
+        tdInf.appendChild(badge);
+      }
+    }
     var tdWhy = el("td", "v-why"); tdWhy.textContent = why;
     tr.appendChild(td); tr.appendChild(tdInf); tr.appendChild(tdEn);
     tr.appendChild(tdForms); tr.appendChild(tdWhy);
