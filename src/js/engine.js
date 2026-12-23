@@ -142,7 +142,7 @@
   //   -ли bleeds in from plural subjects (они/мы/вы); -ло is the rare-case guess;
   //   -л leaks from the citation-form default (читал) on feminine/neuter/plural lanes.
   // Each row EXCLUDES the target's own ending — a near-miss of -л that lands -л would be
-  // a "wrong" answer wearing the correct form ("✗ он → -л. You chose -л."). Rows sum to 1.
+  // a "wrong" answer wearing the correct form ("✗ он → -л. Выбрано: -л."). Rows sum to 1.
   // The biased pick keeps the uniform base draw, so the RNG stays the single source.
   var NEAR_MISS = { m: { m: 0.00, f: 0.55, n: 0.15, pl: 0.30 },
                     f: { m: 0.45, f: 0.00, n: 0.20, pl: 0.35 },

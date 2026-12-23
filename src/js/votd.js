@@ -49,7 +49,15 @@
       speaks += r.speaks || 0;
       if (dayNum(keys[i]) >= weekAgo) last7.push(r.inf);
     }
-    return { days: days, seen: seen, speaks: speaks, last7: last7 };
+    // PI-FIX-4: REAL consecutive streak — walk backwards from today, stop at the first gap.
+    // (Previously `days` = total distinct days ever, mislabelled "подряд".)
+    var streak = 0, d = dayNum(todayKey());
+    while (s[new Date(d * 86400000).toISOString().slice(0, 10)]) { streak++; d--; }
+    return { days: days, seen: seen, speaks: speaks, last7: last7, streak: streak };
+  }
+  function dayWord(n) {   // день / дня / дней
+    var m10 = n % 10, m100 = n % 100;
+    return (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) ? "дня" : "дней";
   }
 
   function speak(text) {
@@ -99,10 +107,15 @@
     head.appendChild(snd);
     container.appendChild(head);
 
-    var why = document.createElement("p");
-    why.className = "votd-why";
-    why.textContent = (opts.lang === "en" && v.why_en) ? v.why_en : (v.why_ru || v.why_en || "");
-    container.appendChild(why);
+    // PI-FIX-4: show BOTH languages on both pages, Russian first (was page-dependent).
+    if (v.why_ru) {
+      var why = document.createElement("p");
+      why.className = "votd-why"; why.textContent = v.why_ru; container.appendChild(why);
+    }
+    if (v.why_en && v.why_en !== v.why_ru) {
+      var whyEn = document.createElement("p");
+      whyEn.className = "votd-why votd-why-en"; whyEn.textContent = v.why_en; container.appendChild(whyEn);
+    }
 
     var forms = document.createElement("div");
     forms.className = "votd-forms";
@@ -123,10 +136,10 @@
 
     bump(opts.dateKey, v.infinitive, "days");   // mark today as rendered
     var hist = history();
-    if (hist.days > 1) {
+    if (hist.streak > 1) {
       var foot = document.createElement("p");
       foot.className = "votd-hist";
-      foot.textContent = "тый день подряд: " + hist.days + " · прослушиваний: " + hist.speaks;
+      foot.textContent = "уже " + hist.streak + " " + dayWord(hist.streak) + " подряд · прослушиваний: " + hist.speaks;
       container.appendChild(foot);
     }
     return { verb: v, dateKey: opts.dateKey };

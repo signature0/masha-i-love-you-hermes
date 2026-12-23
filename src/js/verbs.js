@@ -88,7 +88,7 @@
     for (var i = 0; i < verbs.length; i++) {
       tbody.appendChild(row(verbs[i], i + 1, verbs[i].why_en || "", morph));
     }
-    if (note) note.textContent = verbs.length + " verbs · all regular past tense · stress shown in game";
+    if (note) note.textContent = verbs.length + " verbs · all regular past tense";
     // MISHIMA-STEAL-8: verb of the day card above the table
     if (window.PadezhVotd) {
       var dk = window.PadezhVotd.todayKey();

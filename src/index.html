@@ -20,8 +20,8 @@
       <span id="score-board"><span class="label">СЧЁТ<span class="gloss">score</span></span> <span id="score">0</span></span>
       <span id="streak-board"><span class="label">СЕРИЯ<span class="gloss">streak</span></span> <span id="streak">0</span><span id="freeze-pill" class="freeze-pill" hidden aria-label="заморозка серии">❄</span></span>
       <span id="best-board" hidden><span class="label">ЛУЧШАЯ<span class="gloss">best streak</span></span> <span id="best-streak">0</span></span>
-      <span id="pile-board"><span class="label">САМАЯ ВЫСОКАЯ<span class="gloss">tallest stack</span></span> <span id="pile-max">0/6</span></span>
-      <button id="beginner-toggle" type="button" aria-pressed="true" title="Показывать английские переводы">Hints: ON</button>
+      <span id="pile-board"><span class="label">СТОПКА ОШИБОК<span class="gloss">mistake pile</span></span> <span id="pile-max">0/6</span></span>
+      <button id="beginner-toggle" type="button" aria-pressed="true" title="Подсказки: переводы, пауза на чтение, правильные окончания в стопке">Подсказки: ВКЛ</button>
       <button id="mode-toggle" type="button" aria-pressed="false" title="Режим игры: чилл или пурист">РЕЖИМ: PURIST</button>
       <button id="voice-toggle" type="button" aria-pressed="false" title="Голос (Piper TTS)">🤐</button>
       </div>
@@ -43,10 +43,10 @@
     <div id="diff-panel" hidden>
       <p class="diff-title">ПОЧЕМУ ТАК СЛОЖНО<span class="gloss">why it feels hard</span></p>
       <div class="diff-row"><span class="diff-k">СКОРОСТЬ</span><span class="diff-v" id="diff-speed">—</span><span class="diff-why" id="diff-speed-why">—</span></div>
-      <div class="diff-row"><span class="diff-k">ОШИБКИ-ПРИМЕЧАНИЯ</span><span class="diff-v" id="diff-nm">—</span><span class="diff-why" id="diff-nm-why">—</span></div>
+      <div class="diff-row"><span class="diff-k">ТИПИЧНЫЕ ОШИБКИ</span><span class="diff-v" id="diff-nm">—</span><span class="diff-why" id="diff-nm-why">—</span></div>
       <div class="diff-row"><span class="diff-k">ЛИМИТ СТОПКИ</span><span class="diff-v" id="diff-pile">—</span><span class="diff-why" id="diff-pile-why">—</span></div>
       <div class="diff-row"><span class="diff-k">УРОВЕНЬ</span><span class="diff-v" id="diff-level">—</span><span class="diff-why" id="diff-level-why">—</span></div>
-      <p class="diff-note">Числа — из движка, не из текста. Переключи режим и посмотри, что меняется.<span class="gloss">numbers come from the engine — switch mode and watch what changes</span></p>
+      <p class="diff-note">Скорость растёт с уровнем. Чилл — медленнее и проще.<span class="gloss">speed grows with level; chill is slower and easier</span></p>
     </div>
   </aside>
 
@@ -92,6 +92,11 @@
       <span class="tip-n">7</span>
       <span class="tip-ru">Ошибся? Слово вернётся, пока не дашь <b>2 правильных</b> ответа.</span>
       <span class="tip-en">A mistake returns until you answer it right twice.</span>
+    </div>
+    <div class="tip">
+      <span class="tip-n">8</span>
+      <span class="tip-ru">❄ <b>Заморозка:</b> первая ошибка в серии не сбрасывает счётчик серии — один раз за серию.</span>
+      <span class="tip-en">Freeze: the first mistake in a streak does not reset the streak counter.</span>
     </div>
     <button id="cheat-toggle" type="button" aria-expanded="false" title="Показывать шпаргалку окончаний">ШПАРГАЛКА ▸</button>
     <div id="cheatsheet" hidden>

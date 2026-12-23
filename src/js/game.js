@@ -250,12 +250,12 @@
       tag.className = "why-tag";
       tag.textContent = "возвращается";
       var why = document.createElement("span");
-      why.textContent = "Ты ошибался(а) на этом глаголе — он чаще выпадает, пока не ответишь верно дважды.";
+      why.textContent = "Этот глагол попал в ошибки — он выпадает чаще, пока не ответишь верно дважды.";
       lanePopWhyEl.appendChild(tag);
       lanePopWhyEl.appendChild(why);
     } else {
       var why2 = document.createElement("span");
-      why2.textContent = "Свежий выбор — глагол выпал честно, без перекоса.";
+      why2.textContent = "Обычный выбор — без перекоса.";
       lanePopWhyEl.appendChild(why2);
     }
     // stats chips
@@ -266,8 +266,8 @@
       c.innerHTML = label + " <b>" + val + "</b>";
       lanePopStatsEl.appendChild(c);
     }
-    if (rs) chip("bad", "заезд ✗", rs.wrong);
-    if (rs && rs.correct) chip("good", "заезд ✓", rs.correct);
+    if (rs) chip("bad", "ошибок ✗", rs.wrong);
+    if (rs && rs.correct) chip("good", "верно ✓", rs.correct);
     if (mem) chip(null, "всего ✗", mem.wrong + (mem.correct ? " / ✓" + mem.correct : ""));
     if (!rs && !mem) chip(null, "история", "чисто");
     if (lane.pile && lane.pile.length) chip("bad", "стопка", lane.pile.length);
@@ -643,11 +643,12 @@
   function syncGoStats() {
     if (!goStatsEl || !state) return;
     goStatsEl.innerHTML = "";
-    var answered = 0, wrong = 0;
-    state.review.forEach(function () { wrong += 1; });
-    // best-effort: engine logs review per wrong answer; accuracy needs correct count too
-    var total = state.reviewTotal != null ? state.reviewTotal : null;
+    var wrong = state.review.length;
+    var correct = state.clears || 0;   // PI-FIX-4: clears = correct drops
+    var total = correct + wrong;
     var chips = [];
+    if (correct > 0) chips.push({ t: "ВЕРНО: " + correct, cls: "good" });
+    if (total > 0) chips.push({ t: "ТОЧНОСТЬ: " + Math.round((correct / total) * 100) + "%", cls: "" });
     if (wrong > 0) chips.push({ t: "ОШИБОК: " + wrong, cls: "bad" });
     if (state.bestStreak > 0) chips.push({ t: "ЛУЧШАЯ СЕРИЯ: " + state.bestStreak, cls: "" });
     chips.forEach(function (ch) {
@@ -666,7 +667,7 @@
       if (seen[r.infinitive]) return; seen[r.infinitive] = true;
       var li = document.createElement("span");
       li.style.display = "block";
-      li.textContent = r.wrongEnding + " ✗ → " + r.correct;
+      li.textContent = "✗ -" + r.wrongEnding + " → " + r.correct;   // PI-FIX-4: match feedback format
       reviewListEl.appendChild(li);
     });
     var rp = document.getElementById("review");
@@ -832,9 +833,10 @@
     }
     frameEl.classList.toggle("hints-off", !on);
     beginnerBtn.setAttribute("aria-pressed", String(on));
-    beginnerBtn.textContent = on ? "Hints: ON" : "Hints: OFF";
+    beginnerBtn.textContent = on ? "Подсказки: ВКЛ" : "Подсказки: ВЫКЛ";   // PI-FIX-4: Russian + English gloss
   }
   beginnerBtn.addEventListener("click", function () { setHints(frameEl.classList.contains("hints-off")); });
+  beginnerBtn.title = "Подсказки: переводы, пауза на чтение, правильные окончания в стопке";
 
   // MISHIMA-STEAL-5: mode toggle — PURIST (baseline) / CHILL (slower, half near-miss, pile 8).
   // Live switch: E.setMode keeps the same state object; nothing retroactive.

@@ -99,7 +99,7 @@
       },
       "meaning_en": "to speak",
       "why_ru": "речь — первое, что учат",
-      "why_en": "Speech is the first thing learners need; top-5 frequency.",
+      "why_en": "Speech is the first thing learners need — the most frequent everyday verb.",
       "tag": "regular"
     },
     {
@@ -113,7 +113,7 @@
       },
       "meaning_en": "to work",
       "why_ru": "работа — тема жизни",
-      "why_en": "Work is a daily topic; top-frequency verb.",
+      "why_en": "Work is a daily topic — a core everyday verb.",
       "tag": "regular"
     },
     {
@@ -197,7 +197,7 @@
       },
       "meaning_en": "to live",
       "why_ru": "жить где — базовый вопрос",
-      "why_en": "Where you live — a core daily question; top-15.",
+      "why_en": "Where you live — a core daily question.",
       "tag": "regular"
     },
     {
@@ -210,7 +210,7 @@
         "pl": "любили"
       },
       "meaning_en": "to love",
-      "why_ru": "любить/любить кого",
+      "why_ru": "любить кого-то",
       "why_en": "Feelings verb; loves/likes people and food.",
       "tag": "regular"
     },
@@ -225,7 +225,7 @@
       },
       "meaning_en": "to understand",
       "why_ru": "понимать — ключ к учёбе",
-      "why_en": "Understanding — key for any learner; top-20.",
+      "why_en": "Understanding — key for any learner.",
       "tag": "regular"
     },
     {
@@ -251,7 +251,7 @@
         "n": "звало",
         "pl": "звали"
       },
-      "meaning_en": "to call, to invite",
+      "meaning_en": "to invite, to call (by name)",
       "why_ru": "как зовут? — знакомство",
       "why_en": "«Как тебя зовут?» — the first conversation any learner has.",
       "tag": "regular"
@@ -267,7 +267,7 @@
       },
       "meaning_en": "to take",
       "why_ru": "брать/взять — базовое действие",
-      "why_en": "To take — one of the most common actions; top-25.",
+      "why_en": "To take — one of the most common actions.",
       "tag": "regular"
     },
     {
@@ -336,7 +336,7 @@
         "pl": "гуляли"
       },
       "meaning_en": "to walk, to stroll",
-      "why_ru": "гулять — прогулки",
+      "why_ru": "гулять — прогулки на свежем воздухе",
       "why_en": "Walking/strolling — daily routine verb.",
       "tag": "regular"
     },
@@ -363,7 +363,7 @@
         "n": "учило",
         "pl": "учили"
       },
-      "meaning_en": "to study, to teach",
+      "meaning_en": "to teach, to learn",
       "why_ru": "учить — учёба",
       "why_en": "Studying/teaching — the learner's own verb.",
       "tag": "regular"
@@ -421,7 +421,7 @@
       },
       "meaning_en": "to see",
       "why_ru": "видеть — зрение",
-      "why_en": "Seeing — top-10 frequency verb.",
+      "why_en": "Seeing — a core everyday verb.",
       "tag": "regular"
     },
     {
@@ -434,7 +434,7 @@
         "pl": "носили"
       },
       "meaning_en": "to carry, to wear",
-      "why_ru": "носить одежду",
+      "why_ru": "носить одежду каждый день",
       "why_en": "Wearing/carrying — clothes is a daily topic.",
       "tag": "regular"
     },

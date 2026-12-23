@@ -626,6 +626,7 @@ button { font-family: var(--body); }
   color: var(--muted);
 }
 .go-chip.bad { color: var(--danger); }
+.go-chip.good { color: var(--ok); }
 #go-review {
   margin-top: 16px;
   text-align: left;
@@ -849,6 +850,7 @@ button { font-family: var(--body); }
   cursor: pointer;
 }
 .votd-why { margin: 0.35rem 0 0.5rem; font-size: 0.78rem; color: var(--muted); }
+.votd-why-en { margin-top: -0.35rem; }
 .votd-forms { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3rem; }
 .votd-form {
   border: 1px solid var(--line);
