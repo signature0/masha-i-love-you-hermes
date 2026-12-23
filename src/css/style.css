@@ -24,6 +24,14 @@
   --bevel-hi: rgba(253, 246, 234, 0.07);
   --bevel-lo: rgba(0, 0, 0, 0.35);
   --panel-bg: var(--bg-2);
+  /* MISHIMA-APPLE: motion tokens (micro-interactions skill) */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --t-fast: 0.12s;
+  --t-normal: 0.25s;
+  --t-slow: 0.4s;
+  --shadow-soft: 0 2px 12px rgba(0, 0, 0, 0.35);
+  --shadow-pop: 0 6px 24px rgba(0, 0, 0, 0.5);
 }
 
 @font-face {
@@ -173,12 +181,17 @@ button { font-family: var(--body); }
   font-size: 12px;
   font-weight: 500;
   letter-spacing: 0.02em;
+  /* MISHIMA-APPLE: borderless tiles — one level of depth, soft fill only */
   background: var(--bg-2);
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  border: none;
+  border-radius: 10px;
   color: var(--muted);
-  padding: 7px 11px;
+  padding: 8px 12px;
+  transition: background var(--t-normal) var(--ease-out), transform var(--t-fast) var(--ease-spring);
 }
+/* MISHIMA-APPLE: value-change pops (score/streak/pile) — spring scale */
+#score.pop, #streak.pop, #pile-max.pop { animation: valpop 0.3s var(--ease-spring); }
+@keyframes valpop { 0% { transform: scale(1); } 40% { transform: scale(1.28); } 100% { transform: scale(1); } }
 #hud #score, #hud #streak, #hud #pile-max {
   color: var(--cream);
   font-weight: 700;
@@ -190,12 +203,14 @@ button { font-family: var(--body); }
 #verbs-link {
   display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; line-height: 1.25;
   font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-decoration: none;
-  background: var(--red); color: var(--ink-on-red); border: none; border-radius: 8px;
-  padding: 5px 12px;
+  background: var(--red); color: var(--ink-on-red); border: none; border-radius: 10px;
+  padding: 5px 13px;
+  transition: filter var(--t-fast) var(--ease-out), transform var(--t-fast) var(--ease-spring);
 }
 #verbs-link .gloss { color: var(--ink-on-red); opacity: 0.8; font-size: 10px; font-weight: 400; letter-spacing: 0.02em; }
-#verbs-link:hover { filter: brightness(1.1); }
-#hud button[aria-pressed="true"] { border-color: var(--red); color: var(--cream); }
+@media (hover: hover) { #verbs-link:hover { filter: brightness(1.1); transform: translateY(-1px); } }
+#verbs-link:active { transform: scale(0.97); }
+#hud button[aria-pressed="true"] { color: var(--cream); background: var(--bg-3); }
 #sound-toggle { min-width: 40px; justify-content: center; font-size: 14px; }
 
 /* ---------- labels + glosses ---------- */
@@ -235,12 +250,23 @@ button { font-family: var(--body); }
     letter-spacing: 0.08em;
     background: var(--bg-2);
     color: var(--muted);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 8px 10px;
+    border: none;
+    border-radius: 10px;
+    padding: 9px 12px;
     cursor: pointer;
     text-align: left;
+    transition: background var(--t-fast) var(--ease-out), transform var(--t-fast) var(--ease-spring);
+    -webkit-tap-highlight-color: transparent;
   }
+  #tips-toggle:active { transform: scale(0.98); }
+  /* MISHIMA-APPLE: tips stagger in when the drawer opens */
+  #panel-b.tips-open .tip { animation: tipin 0.3s var(--ease-out) backwards; }
+  #panel-b.tips-open .tip:nth-child(3) { animation-delay: 0.03s; }
+  #panel-b.tips-open .tip:nth-child(4) { animation-delay: 0.06s; }
+  #panel-b.tips-open .tip:nth-child(5) { animation-delay: 0.09s; }
+  #panel-b.tips-open .tip:nth-child(6) { animation-delay: 0.12s; }
+  #panel-b.tips-open .tip:nth-child(7) { animation-delay: 0.15s; }
+  @keyframes tipin { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
   #panel-b .tip:nth-child(n+4) { display: none; }
   #panel-b.tips-open .tip:nth-child(n+4) { display: flex; }
   #cheat-toggle { display: none; }
@@ -248,14 +274,15 @@ button { font-family: var(--body); }
 }
 
 /* ---------- side panels ---------- */
+/* MISHIMA-APPLE: panels are open columns, not boxes — hierarchy without nesting */
 .panel {
   margin-top: 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 12px;
+  border: none;
+  border-radius: 0;
+  padding: 0;
   font-size: 14px;
   line-height: 1.5;
-  background: var(--bg-2);
+  background: transparent;
 }
 
 .panel p { margin-bottom: 4px; }
@@ -263,14 +290,16 @@ button { font-family: var(--body); }
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.06em;
-  background: var(--bg-3);
+  background: var(--bg-2);
   color: var(--cream);
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  padding: 6px 10px;
+  border: none;
+  border-radius: 9px;
+  padding: 7px 11px;
   cursor: pointer;
   margin-bottom: 8px;
+  transition: background var(--t-fast) var(--ease-out), transform var(--t-fast) var(--ease-spring);
 }
+.panel button:active { transform: scale(0.97); }
 
 #stage-wrap { margin-top: 12px; }
 #stage-wrap { --lanes: 3; }
@@ -280,11 +309,11 @@ button { font-family: var(--body); }
   width: 100%;
   height: auto;
   background: var(--bg-3);
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  border: none;
+  border-radius: 14px;
   display: block;
   touch-action: none;
-  box-shadow: inset 0 3px 12px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--shadow-soft);
 }
 
 /* ---------- feedback bar: dark strip, colored states ---------- */
@@ -296,18 +325,19 @@ button { font-family: var(--body); }
   font-weight: 600;
   color: var(--cream);
   background: var(--bg-2);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 6px 10px;
+  border: none;
+  border-left: 3px solid transparent;
+  border-radius: 10px;
+  padding: 6px 12px;
   margin-top: 6px;
   overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   overflow: hidden;
-  transition: background 0.25s ease, border-color 0.25s ease;
+  transition: background var(--t-normal) var(--ease-out), border-color var(--t-normal) var(--ease-out);
 }
-#feedback-bar.correct { background: rgba(47, 158, 95, 0.16); border-color: var(--ok); }
-#feedback-bar.wrong { background: rgba(193, 18, 31, 0.16); border-color: var(--red); }
+#feedback-bar.correct { background: rgba(47, 158, 95, 0.14); border-left-color: var(--ok); }
+#feedback-bar.wrong { background: rgba(193, 18, 31, 0.14); border-left-color: var(--red); }
 #feedback-bar.fbpop { animation: fbpop 0.3s ease-out; }
 #feedback-bar.fbshake { animation: fbshake 0.35s linear; }
 @keyframes fbpop { from { transform: scale(0.97); } to { transform: scale(1); } }
@@ -329,22 +359,23 @@ button { font-family: var(--body); }
 #lanes { --lanes: 3; display: grid; grid-template-columns: repeat(var(--lanes), 1fr); gap: 6px; margin-top: 8px; }
 @media (min-width: 900px) { #lanes { --lanes: 5; } }
 
+/* MISHIMA-APPLE: cards sit ON the surface — no border, no fill until they matter */
 .lane {
-  background: var(--bg-2);
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  background: transparent;
+  border: none;
+  border-radius: 10px;
   color: var(--cream);
   font-size: 12px;
-  padding: 8px 8px;
+  padding: 8px;
   overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 2px;
   position: relative;
-  transition: background 0.3s ease, border-color 0.3s ease;
+  transition: background var(--t-normal) var(--ease-out);
 }
 .lane .gloss { color: var(--muted); }
-.lane.danger { border-color: var(--danger); background: rgba(224, 89, 42, 0.10); }
+.lane.danger { background: rgba(224, 89, 42, 0.10); }
 .lane.danger .lane-pile { display: inline-flex; }
 .lane-pile {
   display: none;
@@ -368,7 +399,7 @@ button { font-family: var(--body); }
 .lane .stem { font-size: 14px; font-weight: 700; text-transform: none; }
 .lane .stem.formed { animation: wordpop 0.3s ease-out; color: var(--ok); }
 @keyframes wordpop { from { transform: scale(0.6); opacity: 0.4; } to { transform: scale(1); opacity: 1; } }
-.lane.flash { background: var(--ok); border-color: var(--ok); color: #0d1a12; }
+.lane.flash { background: var(--ok); color: #0d1a12; }
 .lane.flash .gloss { color: #0d1a12; }
 .lane.flash .lane-pile { background: #0d1a12; color: var(--ok); }
 .lane.shake { animation: shake 0.35s linear; }
@@ -394,32 +425,41 @@ button { font-family: var(--body); }
   font-weight: 700;
   background: var(--bg-3);
   color: var(--cream);
-  border: 1px solid #34343b;
-  border-radius: 9px;
-  padding: 13px 0;
+  border: none;
+  border-radius: 12px;
+  padding: 14px 0;
+  min-height: 48px;
   cursor: pointer;
-  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45);
-  transition: transform 0.06s ease, box-shadow 0.06s ease, background 0.06s ease;
+  box-shadow: var(--shadow-soft);
+  transition: transform var(--t-fast) var(--ease-spring), box-shadow var(--t-fast) var(--ease-out), background var(--t-fast) var(--ease-out);
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) {
+  #controls button:hover { background: #2a2a30; transform: translateY(-1px); }
 }
 #controls button:active {
   background: var(--red);
   color: var(--ink-on-red);
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
+  transform: scale(0.96);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
 }
 
 /* ---------- game over ---------- */
 #gameover {
   margin-top: 16px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  border: none;
+  border-radius: 16px;
   background: var(--bg-2);
-  padding: 20px 16px;
+  padding: 24px 16px;
   text-align: center;
+  box-shadow: var(--shadow-pop);
+  animation: sheetin 0.4s var(--ease-spring);
 }
+@keyframes sheetin { from { opacity: 0; transform: scale(0.95) translateY(8px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+@media (prefers-reduced-motion: reduce) { #gameover { animation: none; } }
 #gameover h2 {
   font-family: var(--display);
   font-size: 22px;
@@ -442,7 +482,8 @@ button { font-family: var(--body); }
   padding: 10px 26px;
   cursor: pointer;
 }
-#gameover button:hover { filter: brightness(1.1); }
+@media (hover: hover) { #gameover button:hover { filter: brightness(1.1); } }
+#gameover button:active { transform: scale(0.97); }
 
 @media (max-width: 390px) {
   #frame { padding: 10px; }

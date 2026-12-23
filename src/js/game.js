@@ -59,6 +59,9 @@
   // to shows the FULL formed word (SPEC-001:51 "forms the full word visibly") instead of the
   // stem+gap; it reverts to stem+___ when the next block spawns.
   var formedLane = -1, formedWord = "", formedBlock = null;
+  // MISHIMA-APPLE: landing squash — engine locks at row landingRow(); game watches pile growth.
+  var squashLanes = {};   // laneIdx -> {t0, row}
+  var prevPiles = [];
   function setFormedWord(laneIdx, word) {
     formedLane = laneIdx; formedWord = word; formedBlock = state.block;
     var d = laneEls[laneIdx];
@@ -97,6 +100,8 @@
   }
 
   // ---------- renderer: reads state only ----------
+  var sqOffMq = window.matchMedia("(prefers-reduced-motion: reduce)");
+  function sqAnimOff() { return sqOffMq.matches; }
   // CLEANUP-001 §2: back the canvas at devicePixelRatio for crisp blocks/text.
   function fitCanvas() {
     var dpr = window.devicePixelRatio || 1;
@@ -127,9 +132,17 @@
     ctx.fillRect(W - Math.max(2, Math.round(3 * (window.devicePixelRatio || 1))), 0, Math.max(2, Math.round(3 * (window.devicePixelRatio || 1))), H);
     // CLEANUP-001 §2: blocks are squares sized to the lane width — never stretched bars.
     // MISHIMA-DESIGN: beveled pieces — light top/left, dark bottom/right, soft drop shadow.
-    function block(x, y, text, color) {
+    function block(x, y, text, color, squash) {
       var fs = Math.min(cw * 0.26, ch * 0.42);
       var bx = x + 3, by = y + 3, bw = cw - 6, bh = ch - 6;
+      if (squash) {
+        // damped spring: 0.88 squash -> overshoot 1.03 -> 1
+        var q = squash < 0.55 ? 0.88 + 0.29 * squash : 1.17 - 0.20 * Math.min(1, (squash - 0.55) / 0.45);
+        var cy2 = y + ch / 2, cx2 = x + cw / 2;
+        var bh2 = bh * q, bw2 = bw * (2 - q);
+        bx = cx2 - bw2 / 2; by = (y + ch - 3) - bh2; bw = bw2; bh = bh2;
+        ctx.save();
+      }
       // drop shadow
       ctx.fillStyle = "rgba(0,0,0,0.38)";
       ctx.fillRect(bx + 3, by + 3, bw, bh);
@@ -146,13 +159,26 @@
       ctx.fillStyle = "#fdf6ea"; ctx.font = "700 " + Math.round(fs) + "px Inter, system-ui, sans-serif";
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText(text, x + cw / 2, y + ch / 2);
+      if (squash) ctx.restore();
+    }
+    // MISHIMA-APPLE: pile grew this frame -> the new top block squashes (damped spring, 260ms)
+    var now = performance.now();
+    for (var li2 = 0; li2 < s.lanes.length; li2++) {
+      var pl = s.lanes[li2].pile.length;
+      if (prevPiles[li2] != null && pl > prevPiles[li2]) {
+        if (!sqAnimOff()) squashLanes[li2] = { t0: now, row: pl - 1 };
+      }
+      prevPiles[li2] = pl;
     }
     for (var j = 0; j < s.lanes.length; j++) {
       var hintsOn = !frameEl.classList.contains("hints-off");
+      var sq = squashLanes[j];
+      var sqAge = sq ? (now - sq.t0) / 260 : 1;
+      if (sq && sqAge >= 1) { delete squashLanes[j]; sq = null; sqAge = 1; }
       s.lanes[j].pile.forEach(function (cell, k) {
         // FIX-002 §4: hints ON -> "wrong -> correct"; OFF -> just the wrong ending
         var label = hintsOn ? "-" + cell.wrong + " \u2192 -" + cell.correct : "-" + cell.wrong;
-        block(j * cw, H - (k + 1) * ch, label, "#6e2731");
+        block(j * cw, H - (k + 1) * ch, label, "#6e2731", sq && k === sq.row ? sqAge : 0);
       });
     }
     if (s.status !== "over") {
@@ -174,6 +200,16 @@
     pileMax: document.getElementById("pile-max"),
     next: document.getElementById("next-preview")
   };
+  var lastVals = { score: null, streak: null, pileMax: null };
+  function popVal(el, v, key) {
+    if (lastVals[key] != null && v !== lastVals[key] && el && !sqOffMq.matches) {
+      el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop");
+    }
+    lastVals[key] = v;
+  }
+  var hapticMq = window.matchMedia("(pointer: coarse)");
+  function haptic(pat) { if (hapticMq.matches && navigator.vibrate) { try { navigator.vibrate(pat); } catch (e) {} } }
+
   function syncHud() {
     var s = state;
     hud.score.textContent = String(s.score);
@@ -182,6 +218,9 @@
     var maxLane = 0;
     for (var i = 0; i < s.lanes.length; i++) maxLane = Math.max(maxLane, s.lanes[i].pile.length);
     if (hud.pileMax) hud.pileMax.textContent = maxLane + "/" + E.PILE_LIMIT;
+    popVal(hud.score, s.score, "score");
+    popVal(hud.streak, s.streak, "streak");
+    popVal(hud.pileMax, maxLane, "pileMax");
     // MISHIMA-DESIGN: per-lane danger tint + pile counter chip — the player SEES which lane dies.
     for (var li = 0; li < s.lanes.length; li++) {
       var el = laneEls[li];
@@ -247,6 +286,9 @@
         }
       }
       if (e.ev === "answerCorrect" && e.word != null) setFormedWord(e.lane, e.word);
+      // MISHIMA-APPLE: haptics on mobile — light tick for ✓, double nub for ✗
+      if (e.ev === "answerCorrect") haptic(12);
+      if (e.ev === "answerWrong") haptic([10, 40, 10]);
       if (e.ev === "gameOver") {
         finalScoreEl.textContent = "СЧЁТ: " + state.score;
         gameoverEl.hidden = false;

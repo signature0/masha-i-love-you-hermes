@@ -476,4 +476,69 @@ tile. `.rule-ex` was still #3d362a (cream-card ink) on the new dark card — fix
 - ~~display typeface~~ ✓ (Unbounded + Inter)
 - ~~favicon~~ ✓
 - Landing squash on block impact (canvas-side)
-- Streak milestone burst (5/10)
+- Streak milestone burst (5/10)---
+
+## Addendum 6 — MISHIMA-APPLE: de-nesting + motion language (2026-12-23)
+
+**Trigger** [m:417]: "Box inside box inside box, this is horrible. Go to GitHub, get the best
+UI/UX skills there, get something from Apple style design and animation and micro-interaction,
+adapt the new skills and see what you can do."
+
+### Sources studied
+
+- `solinkz/micro-interactions-skill` — Dan Saffer's Trigger→Rules→Feedback→Loops framework,
+  duration scale, spring/easing token tables, compositor-only rule, reduced-motion approaches,
+  touch-target minimums, "would this frustrate on the 100th use?" restraint checklist.
+- `wshobson/agents` → `plugins/ui-design/skills/interaction-design` — motion-communicates-not-decorates
+  principles, feedback/timing tables, CSS-first priority, interruption rules.
+- Apple motion conventions (HIG-style): spring easing as the signature curve, scale-based press
+  states, shadow-elevation language, sheet/modal scale-in, hover only where hover exists.
+
+### Diagnosis
+
+MISHIMA-UX fixed volume but not **depth**: HUD tile in frame, panel in frame, lane card in
+frame, button in tile in frame — three nested rectangles at every level. Hierarchy was being
+carried by *borders*, so everything got a border.
+
+### The principle
+
+**Hierarchy by depth and spacing, not nesting.** Surfaces sit on the page; only *state* earns a
+border or a fill. One level of depth per surface. Motion: spring curves, exits 60–75% of enters,
+transform/opacity only.
+
+### Changes
+
+**De-nesting (`style.css`):**
+- HUD tiles: borders dropped, soft fill + radius 10.
+- Panels: open columns — no border, no background, zero padding.
+- Lane cards: transparent until they matter; `.danger` is the first thing that fills.
+- Stage: single soft shadow, radius 14, no inner border (canvas edge shading kept).
+- Feedback bar: no border; state = 3px left accent + tint (iOS-list style).
+- Controls: borderless shadow pills, `min-height: 48px` (touch target), hover lift gated
+  `@media (hover: hover)`, press = `scale(0.96)` spring, `-webkit-tap-highlight-color: transparent`.
+- Game over: elevation shadow + spring scale-in sheet (`sheetin`, reduced-motion aware).
+
+**Motion tokens:** `--ease-out`, `--ease-spring` (0.34, 1.56, 0.64, 1), `--t-fast/normal/slow`,
+`--shadow-soft/pop`.
+
+**Micro-interactions (`game.js`):**
+- **Landing squash** — draw loop watches pile growth per lane; the new top block squashes with a
+  damped-spring curve (0.88 → 1.03 → 1 over 260ms). No engine change: pile length IS the signal.
+  Reduced-motion aware.
+- **HUD value pop** — score/streak/pile change → spring scale pop (class re-triggered via
+  `void offsetWidth`).
+- **Haptics** — ✓ = 12ms tick, ✗ = [10,40,10] double nub; gated `(pointer: coarse)` +
+  `navigator.vibrate` with try/catch.
+- **Tips stagger** — mobile drawer tips fade/slide in 30ms apart when opened.
+- **Press states** — ГЛАГОЛЫ, panel buttons, restart: scale 0.97 spring; ГЛАГОЛЫ hover lift +1px
+  under `hover: hover`.
+
+### Verification
+
+- 34/34 engine tests (engine untouched), `node --check` clean, zero JS page errors desktop +
+  mobile, `document.fonts` all loaded. Screenshots: `tests/apple-{desktop,mobile,mobile-tips}.png`.
+
+### Remaining backlog
+
+- Streak milestone burst (5/10) — canvas particles or a HUD flourish.
+- Lane-card hover treatment on desktop (only if it survives the "100th use" test).
