@@ -120,6 +120,19 @@
     <button id="pause-toggle" data-act="pause" aria-pressed="false" aria-label="pause" title="Пауза (P)"><span class="ico" aria-hidden="true"></span></button>
   </section>
 
+  <!-- PI-FIX-3: first-run intro — the rule before the first block falls -->
+  <div id="intro" hidden role="dialog" aria-modal="true" aria-label="как играть">
+    <div id="intro-card">
+      <h2>КАК ИГРАТЬ<span class="gloss">how to play</span></h2>
+      <div class="intro-steps">
+        <div class="intro-step"><span class="tip-n">1</span><p><b>Основа.</b> Убери <b>-ть</b> — получишь основу: читать → <b>чита-</b></p><p class="gloss">drop -ть to get the stem</p></div>
+        <div class="intro-step"><span class="tip-n">2</span><p><b>Окончание.</b> Род и число подлежащего: <b>он -л · она -ла · оно -ло · они -ли</b></p><p class="gloss">the ending matches the pronoun</p></div>
+        <div class="intro-step"><span class="tip-n">3</span><p><b>Дорожка.</b> Поверни блок (⟳) и веди его к дорожке с тем же окончанием. Ошибка — блок остаётся на дорожке.</p><p class="gloss">match the block's ending to the lane</p></div>
+      </div>
+      <button id="intro-play" type="button">ИГРАТЬ</button>
+    </div>
+  </div>
+
   <div id="toast" hidden role="status"></div>
 
   <div id="gameover" hidden>

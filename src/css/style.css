@@ -387,6 +387,21 @@ button { font-family: var(--body); }
   box-shadow: var(--shadow-pop); border: 1px solid var(--line);
 }
 
+/* PI-FIX-3: first-run intro overlay */
+#intro { position: fixed; inset: 0; z-index: 45; display: flex; align-items: center; justify-content: center; background: rgba(10,10,12,0.7); padding: 16px; }
+#intro[hidden] { display: none; }
+#intro-card { width: min(440px, 100%); background: var(--bg-2); border-radius: 16px; padding: 20px 18px; box-shadow: var(--shadow-pop); animation: popin 0.28s var(--ease-spring); }
+#intro-card h2 { font-family: var(--display); font-size: 18px; font-weight: 800; letter-spacing: 0.04em; margin-bottom: 14px; }
+#intro-card h2 .gloss { display: block; font-family: var(--body); font-size: 11px; font-weight: 400; color: var(--muted); text-transform: none; letter-spacing: 0.02em; }
+.intro-steps { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+.intro-step { display: flex; gap: 10px; align-items: flex-start; border-left: 3px solid var(--red); background: #1c1c1c; border-radius: 0 8px 8px 0; padding: 8px 10px; font-size: 13px; line-height: 1.45; color: var(--cream); }
+.intro-step .tip-n { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; background: var(--red); color: var(--ink-on-red); border-radius: 5px; font-size: 11px; font-weight: 700; margin-top: 1px; }
+.intro-step p { margin: 0; }
+.intro-step .gloss { color: var(--muted); font-size: 11.5px; }
+#intro-play { width: 100%; font-size: 15px; font-weight: 700; letter-spacing: 0.06em; background: var(--red); color: var(--ink-on-red); border: none; border-radius: 10px; padding: 12px 0; cursor: pointer; }
+#intro-play:active { transform: scale(0.98); }
+@media (prefers-reduced-motion: reduce) { #intro-card { animation: none; } }
+
 /* ---------- side panels ---------- */
 /* MISHIMA-APPLE: panels are open columns, not boxes — hierarchy without nesting */
 .panel {

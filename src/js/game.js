@@ -182,11 +182,17 @@
   function playSfx(name) { if (soundOn && SFX[name]) { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); SFX[name](); } }
 
   // ---------- lane cards (rebuilt only when a lane's verb changes) ----------
+  // PI-FIX-3: hints ON -> the pronoun line states the lane's target ending (→ -л).
+  function pronounText(lane) {
+    var p = E.morphPronoun(state.morph, lane.target);
+    if (!frameEl.classList.contains("hints-off")) p += " → -" + E.morphEnding(state.morph, lane.verb.past_stem, lane.target);
+    return p;
+  }
   function laneCard(lane) {
     var div = document.createElement("div");
     div.className = "lane";
     function add(cls, txt) { var s = document.createElement("span"); s.className = cls; s.textContent = txt; div.appendChild(s); }
-    add("pronoun", E.PRONOUNS[lane.target]);
+    add("pronoun", pronounText(lane));
     add("gloss pronoun-gloss", PRONOUNS_EN[lane.target]);
     add("stem", lane.verb.past_stem + "-___");
     if (lane.verb.meaning_en) add("gloss meaning-gloss", lane.verb.meaning_en);
@@ -375,6 +381,13 @@
           var stemEl = fresh.querySelector(".stem");
           if (stemEl) { stemEl.textContent = formedWord; stemEl.classList.add("formed"); }
         }
+      }
+      // PI-FIX-3: keep the pronoun line in sync with the hints toggle (no rebuild).
+      var hintKey = (frameEl.classList.contains("hints-off") ? "off" : "on") + "|" + state.lanes[i].target + "|" + state.lanes[i].verb.infinitive;
+      if (laneEls[i].dataset.hintKey !== hintKey) {
+        laneEls[i].dataset.hintKey = hintKey;
+        var pronEl = laneEls[i].querySelector(".pronoun");
+        if (pronEl) pronEl.textContent = pronounText(state.lanes[i]);
       }
     }
   }
@@ -984,6 +997,24 @@
   document.addEventListener("DOMContentLoaded", hudFadeSync);
 
   // ---------- boot ----------
+  // PI-FIX-3: first-run intro — shown once, gated by localStorage padezh.seen.v1.
+  var SEEN_KEY = "padezh.seen.v1";
+  var introEl = document.getElementById("intro");
+  function introSeen() { try { return localStorage.getItem(SEEN_KEY) === "1"; } catch (e) { return false; } }
+  function maybeShowIntro() {
+    if (!introEl || introSeen() || !state) return;
+    introEl.hidden = false;
+    if (state.status === "running") { E.update(state, { pause: true }, 0); setPauseLabel(true); }
+    var btn = document.getElementById("intro-play");
+    if (btn) btn.focus();
+  }
+  var introPlay = document.getElementById("intro-play");
+  if (introPlay) introPlay.addEventListener("click", function () {
+    try { localStorage.setItem(SEEN_KEY, "1"); } catch (e) {}
+    introEl.hidden = true;
+    if (state && state.status === "paused") { E.update(state, { resume: true }, 0); setPauseLabel(false); }
+  });
+
   window.PadezhGame = {
     start: function (levelData) {
       var laneCount = window.matchMedia("(min-width: 900px)").matches ? 5 : 3;
@@ -1009,6 +1040,7 @@
       }
       gameoverEl.hidden = true;
       if (snap) showToast("Вернулись к игре");
+      maybeShowIntro();
       lastTs = 0;
       requestAnimationFrame(frame);   // `frame` is the rAF loop function
     },
