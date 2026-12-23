@@ -1087,6 +1087,8 @@
         window.PadezhVotd.render(document.getElementById("votd"), { dateKey: dk, verb: vv, morph: state.morph, lang: "ru" });
       }
       gameoverEl.hidden = true;
+      // PI-FIX-10 (verification find): restored paused state must show the overlay/icon.
+      setPauseLabel(state.status === "paused");
       if (snap) showToast("Вернулись к игре");
       maybeShowIntro();
       lastTs = 0;
