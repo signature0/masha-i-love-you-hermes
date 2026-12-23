@@ -75,6 +75,13 @@ body {
 }
 
 #hud button { border: none; cursor: pointer; }
+#verbs-link {
+  display: inline-flex; flex-direction: column; align-items: center; line-height: 1.2;
+  font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-decoration: none;
+  background: var(--red); color: var(--ink-on-red); padding: 5px 9px;
+}
+#verbs-link .gloss { color: var(--ink-on-red); opacity: 0.85; font-size: 10px; font-weight: 400; letter-spacing: 0.02em; }
+#verbs-link:hover { filter: brightness(1.12); }
 #hud button[aria-pressed="true"] { background: var(--cream); color: var(--ink-on-cream); }
 
 /* UIUX-002 §7: Russian label + small English gloss beneath */

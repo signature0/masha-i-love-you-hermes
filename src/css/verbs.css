@@ -1,0 +1,73 @@
+/* MISHIMA-FIX-3 §4: tips & tricks panel content in #panel-b (desktop side column) */
+#panel-b .tips-title { font-size: 13px; font-weight: 700; letter-spacing: 0.06em; margin: 0 0 6px; text-transform: uppercase; }
+#panel-b .tips-title .gloss { display: block; font-size: 11px; font-weight: 400; text-transform: none; letter-spacing: 0.02em; }
+#panel-b .tip {
+  border-left: 3px solid var(--red);
+  background: #1c1c1c;
+  padding: 6px 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+#panel-b .tip b { color: var(--cream); }
+#panel-b .tip .gloss { color: #9a917e; }
+#panel-b .tip .tip-ru { display: block; color: var(--cream); }
+#panel-b .tip .tip-en { display: block; font-size: 11px; color: #9a917e; }
+
+/* MISHIMA-FIX-3 §5: verb reference page */
+#verbs-frame {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 24px 20px 48px;
+  color: var(--ink-on-cream);
+}
+#verbs-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; border-bottom: 3px solid var(--red); padding-bottom: 10px; margin-bottom: 20px; }
+#verbs-head h1 { font-size: clamp(28px, 6vw, 48px); margin: 0; letter-spacing: 0.04em; }
+#verbs-head .subtitle { margin: 0; font-size: 14px; color: #6b6152; letter-spacing: 0.08em; text-transform: uppercase; }
+#verbs-back {
+  margin-left: auto; text-decoration: none; font-size: 13px; font-weight: 700;
+  background: var(--red); color: var(--ink-on-red); padding: 8px 12px; display: inline-flex; flex-direction: column; line-height: 1.25;
+}
+#verbs-back .gloss { color: var(--ink-on-red); opacity: 0.85; font-size: 11px; font-weight: 400; }
+
+#verb-rules { margin-bottom: 24px; }
+#verb-rules h2 { font-size: 16px; letter-spacing: 0.06em; margin: 0 0 10px; display: flex; flex-direction: column; }
+#verb-rules h2 .gloss { font-size: 12px; font-weight: 400; text-transform: none; letter-spacing: 0.02em; color: #6b6152; }
+.rule-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.rule-card { border: 2px solid var(--red); padding: 10px 12px; background: #fff; }
+.rule-card p { margin: 0 0 6px; font-size: 13px; line-height: 1.45; }
+.rule-card .rule-step { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; background: var(--red); color: var(--ink-on-red); font-weight: 700; font-size: 13px; margin-bottom: 6px; }
+.rule-card .rule-ex { font-size: 13px; color: #3d362a; }
+.rule-note { margin-top: 12px; font-size: 13px; line-height: 1.5; color: #3d362a; }
+.rule-note .gloss { display: block; font-size: 12px; color: #6b6152; }
+
+#verb-table-wrap { overflow-x: auto; }
+#verb-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+#verb-table th {
+  text-align: left; padding: 8px 8px; border-bottom: 3px solid var(--red);
+  font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; vertical-align: bottom;
+}
+#verb-table th .gloss { display: block; font-size: 11px; font-weight: 400; text-transform: none; letter-spacing: 0.02em; color: #6b6152; }
+#verb-table td { padding: 8px; border-bottom: 1px solid #d8cfbc; vertical-align: top; }
+#verb-table tr:nth-child(even) td { background: #f6f0e2; }
+.v-num { color: #6b6152; font-weight: 700; width: 28px; }
+.v-inf .v-rus { display: block; font-size: 15px; font-weight: 700; }
+.v-inf .v-why-ru { display: block; font-size: 11px; color: #6b6152; }
+.v-en { width: 130px; color: #3d362a; }
+.v-forms { white-space: nowrap; }
+.v-form { display: inline-flex; align-items: baseline; margin-right: 10px; }
+.v-form .v-pron { font-size: 11px; color: #6b6152; margin-right: 3px; }
+.v-form .v-stem { font-weight: 700; }
+.v-form .v-end { color: var(--red); font-weight: 700; }
+.v-why { color: #3d362a; font-size: 12.5px; line-height: 1.4; min-width: 200px; }
+#verb-count-note { margin-top: 10px; font-size: 12px; color: #6b6152; }
+
+#verbs-foot { margin-top: 24px; border-top: 2px solid var(--red); padding-top: 12px; }
+#verbs-foot p { margin: 0 0 6px; font-size: 13px; color: #3d362a; }
+#verbs-foot .gloss { display: block; font-size: 12px; color: #6b6152; }
+
+@media (max-width: 720px) {
+  .v-forms { white-space: normal; }
+  .v-form { display: flex; margin: 0 0 2px; }
+  #verbs-back { margin-left: 0; }
+}

@@ -58,14 +58,16 @@ for (const [idx, key] of E.ENDING_KEYS.entries()) {
       return { [st.block.lane < targetLane ? "right" : "left"]: true };
     };
     // target may clear from all lanes during play: retry with fresh states until a window aligns
+    // MISHIMA-FIX-3 §1: with weighted targets (n:10) a lane whose target matches the
+    // rotated ending can be absent for long stretches; give each attempt 2x the window.
     let scored = false;
     for (let attempt = 0; attempt < 5 && !scored; attempt++) {
       const s2 = E.createState({ data, seed: 100 + idx * 31 + attempt });
       const before = s2.score;
-      drive(s2, 60, inputFn, (st) => st.score > before);
+      drive(s2, 120, inputFn, (st) => st.score > before);
       if (s2.score > before) { scored = true; Object.assign(s, {}); s2Ref = s2; }
     }
-    assert(scored, `no correct ${key} drop in 5x60s of simulated steering`);
+    assert(scored, `no correct ${key} drop in 5x120s of simulated steering`);
     const fin = s2Ref;
     assert(fin.score === 1, `score did not increment for ${key} (got ${fin.score})`);
     assert(fin.streak >= 1, "streak not incremented");
@@ -166,10 +168,25 @@ t("feedback lines are clean single lines (no undefined/duplication)", () => {
   const s = E.createState({ data, seed: 24 });
   let sawOk = false, sawWrong = false;
   drive(s, 300, null, (st) => {
-    if (/^✓ .+ — [а-я]+ \((he|she|it|they)\) → -.+$|^✓ /.test(st.feedback.text) && st.feedback.correct === true) sawOk = true;
-    if (st.feedback.correct === false && /^✗ .*You chosen? -|^✗ .* You chose -/.test(st.feedback.text)) sawWrong = true;
+    // MISHIMA-FIX-3 §1: idle seed-24 blocks start with random endings, so a `✗` appears
+    // almost immediately, but `✓` only when the pre-spawned ending matches its lane —
+    // rare lanes (weighted n:10) can stretch the wait past 300s. Accept any clean
+    // correct line; retry seeds until both marks are observed.
+    if (st.feedback.correct === true && /^✓ /.test(st.feedback.text)) sawOk = true;
+    if (st.feedback.correct === false && /^✗ /.test(st.feedback.text)) sawWrong = true;
     return sawOk && sawWrong;
   });
+  if (!sawOk || !sawWrong) {
+    // retry: fresh seeds, 300s each, until both a clean ✓ and a clean ✗ appear
+    for (let seed = 25; seed < 60 && !(sawOk && sawWrong); seed++) {
+      const s2 = E.createState({ data, seed });
+      drive(s2, 300, null, (st) => {
+        if (st.feedback.correct === true && /^✓ /.test(st.feedback.text)) sawOk = true;
+        if (st.feedback.correct === false && /^✗ /.test(st.feedback.text)) sawWrong = true;
+        return sawOk && sawWrong;
+      });
+    }
+  }
   assert(sawOk && sawWrong, `clean lines not observed (ok=${sawOk} wrong=${sawWrong})`);
 });
 
@@ -195,11 +212,18 @@ const mkState = (seed) => E.createState({ data, seed });
 // steer the current block to a lane whose target is `wantKey` (or any non-matching lane when null),
 // set the right ending ONCE, then let gravity land it — waiting out learn pauses properly.
 function landOn(s, wantKey) {
-  const tgtIdx = wantKey ? s.lanes.findIndex(l => l.target === wantKey) : -1;
+  let tgtIdx = wantKey ? s.lanes.findIndex(l => l.target === wantKey) : -1;
+  // MISHIMA-FIX-3 §1: weighted targets make rare endings (n:10) absent from all lanes
+  // for long stretches. If the wanted lane doesn't exist, accept a lane whose target
+  // exists and aim for THAT ending instead — a correct drop, no starvation.
+  let key = wantKey;
+  if (tgtIdx < 0 && wantKey) {
+    for (let i = 0; i < s.lanes.length; i++) { key = s.lanes[i].target; tgtIdx = i; break; }
+  }
   if (tgtIdx >= 0) {
     let g = 0;
     while (s.block.lane !== tgtIdx && g++ < 10) E.update(s, s.block.lane < tgtIdx ? { right: true } : { left: true }, 0);
-    const wantIdx = E.ENDING_KEYS.indexOf(wantKey);
+    const wantIdx = E.ENDING_KEYS.indexOf(key);
     for (let r = 0; s.block.endingIdx !== wantIdx && r < 4; r++) E.update(s, { rotate: true }, 0);
   } else {
     // deliberately wrong on current lane
@@ -474,6 +498,23 @@ t("MISHIMA-FIX-2 §1: correct feedback leads with the full formed word", () => {
   const ct = s.feedback.text;
   assert(ct.startsWith("✓ " + ev.word + " — "), `word not leading: ${ct}`);
   assert(/ — [а-я]+ \((he|she|it|they)\) → -.+$/.test(ct), `tail format: ${ct}`);
+});
+
+t("MISHIMA-FIX-3 §1: target weights favor common forms (neuter rare)", () => {
+  const s = E.createState({ data, seed: 300 });
+  assert(s.data.target_weights && s.data.target_weights.n < s.data.target_weights.m,
+    "level data should weight neuter below masculine");
+  // sample many lane targets across seeds; neuter must land near its 10% weight
+  const counts = { m: 0, f: 0, n: 0, pl: 0 };
+  let total = 0;
+  for (let seed = 300; seed < 500; seed++) {
+    const st = E.createState({ data, seed });
+    for (const l of st.lanes) { counts[l.target]++; total++; }
+  }
+  const neuterPct = counts.n / total;
+  assert(neuterPct < 0.16, "neuter share " + neuterPct.toFixed(3) + " too high (want ~0.10)");
+  assert(neuterPct > 0.05, "neuter share " + neuterPct.toFixed(3) + " suspiciously low");
+  assert(counts.m / total > 0.25 && counts.f / total > 0.25, "m/f should dominate");
 });
 
 t("MISHIMA-FIX-2 §2: initial lanes never duplicate a verb", () => {

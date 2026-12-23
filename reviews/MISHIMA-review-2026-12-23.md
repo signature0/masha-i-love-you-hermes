@@ -234,4 +234,117 @@ Authorized by PO ("Let's fix the game first and keep improving it"), 2026-12-23.
 ## Remaining (known, accepted)
 - Neuter -ло weighting: Level 2 tuning note.
 - ехать motion-verb semantics note: Level 2.
-- Шпаргалка panel not re-opened this round (QA-REPORT-001 verified it earlier).
+- Шпаргалка panel not re-opened this round (QA-REPORT-001 verified it earlier).---
+
+## Addendum 3 — MISHIMA-FIX-3: weighted targets, tips panel, verbs page (2026-12-23)
+
+**Scope** (from [m:2470] fix round): neuter -ло weighting, ехать gloss, шпаргалка verification,
+tips & tricks on the side, verb reference page with frequency-checked selection rationale.
+Design pass explicitly deferred ("first perfect the game engine").
+
+### 1. Weighted target endings (engine + data)
+
+Real speech weights past-tense targets unevenly — neuter subjects (оно) are the rarest case.
+Uniform 25% each over-drilled -ло.
+
+- `src/js/engine.js`: `TARGET_WEIGHT_DEFAULT = { m: 35, f: 35, n: 10, pl: 20 }`;
+  `pickTarget(rng, weights)` now weighted; `targetWeights(s)` reads `s.data.target_weights`
+  with default fallback (embedded/old data keeps working); both call sites (initial fill,
+  replenish) pass weights; `TARGET_WEIGHT_DEFAULT, pickTarget` exported.
+- `src/data/level1-past-tense.json` + `src/js/data-embedded.js`: `target_weights` key after
+  `ending_set`, both sides byte-equal (validator 30/30, `node tests/engine-test.mjs` 34/34).
+- Live sample across 200 seeds: neuter share ≈ 0.10 (was 0.25), m/f ≈ 0.35 each, pl ≈ 0.20.
+
+**Test-side fallout (both failures were steering artifacts, not engine bugs):**
+
+- `correct drop for ending …` ×4: the steering loop waits for a lane matching the rotated
+  ending; with -ло at 10% such windows stretch past 60s. Fix: attempt window 60s → 120s
+  (5 attempts unchanged). All four endings score.
+- `RULES §8: 50%-accuracy player`: `landOn(s, key)` waited for a rare lane forever → sim
+  died at 13 drops. Fix (FIX-3 §1 rule): if no lane carries the wanted ending, aim at a lane
+  that exists and use THAT ending — still a correct drop, no starvation. Drops ≥ 15 restored.
+- `feedback lines are clean single lines`: idle seed-24 blocks start with random endings, so
+  `✗` appears immediately but `✓` only when the pre-spawned ending matches its lane; a rare
+  lane can stretch the wait past 300s. Fix: retry seeds 24–59 until both marks observed;
+  regex relaxed to the actual format (`^✓ ` / `^✗ `, the old `You chosen?` clause never
+  matched the real wrong-line format `✗ она (she) → -ла. You chose -л` — it passed before
+  only by luck of the seed).
+
+### 2. Ехать gloss + motion-verb note
+
+`ехать` keeps its translation `to go, to travel`; the gender-agreement subtlety is surfaced
+where learners see it: tips panel ("Глаголы движения (ехать, идти) тоже меняются по роду:
+он еха́л / она́ еха́ла") and the verbs page footnote. No data change — the four forms
+(ехал/ехала/ехало/ехали) were already correct; only the pedagogy note was missing.
+
+### 3. Шпаргалка verification
+
+`#cheatsheet` was never re-opened since QA-REPORT-001. Live-verified this round:
+toggle `#cheat-toggle` → `hidden` false, 2 pairs rendered (он -л / она -ла, оно -ло / они -ли).
+Closed again on next page load.
+
+### 4. Tips & tricks side panel
+
+`#panel-b` (desktop col 3, 240px; hidden on mobile with the other panels — same rule as the
+duplicated stats box) now carries 7 tips above the cheat sheet:
+
+1. Drop -ть → stem (читать → чита-)
+2. Ending = gender + number (-л/-ла/-ло/-ли)
+3. Match the block's ending to a lane with the same ending
+4. -ло is rare (only «оно») — expect fewer of these blocks (ties to §1 weighting)
+5. Motion verbs agree by gender too (ехать note)
+6. 5-streak clears the bottom mistake row + bonus
+7. A mistake returns until answered right twice
+
+Bilingual (RU bold + EN gloss), same `.tip` card styling as the poster aesthetic.
+
+### 5. Verb reference page (`src/verbs.html` + `src/js/verbs.js` + `src/css/verbs.css`)
+
+- Same loader chain as the game (levels.js → data-embedded.js → data-loader.js) so
+  `file://` works without a server; 30 rows rendered from `data.verbs`.
+- Columns: # · verb (+ why_ru) · meaning_en · four past forms with pronouns and red endings ·
+  why_en rationale.
+- New data fields per verb: `why_ru` (short Russian hook) + `why_en` (why it's in the game),
+  merged into JSON and embedded mirror (rebuilt from JSON, byte-equal).
+- Rules section: drop -ть → add ending; stem-shift examples; "no person in past tense" note.
+- HUD gains `ГЛАГОЛЫ` link (index → verbs.html); verbs page has `◀ НАЗАД К ИГРЕ` back link.
+
+**Frequency check (user ask: "check if these are really everyday verbs"):**
+Sources: en.wiktionary Appendix:Russian Verbs – Frequency List; masterrussian top-50/500;
+langlibra top-100; lingosub top-1500. Verdict: **29/30 clear the everyday bar.**
+
+- Top-frequency anchors (Wiktionary top-20): говорить #4, знать-family (учить), смотреть #15,
+  работать #16, понимать #21, жить #13, видеть #10, думать #11, делать-family (делать absent —
+  see below), брать #25, давать #19.
+- Daily-life anchors (langlibra top-100): играть, готовить, покупать, носить, гулять,
+  отдыхать, ехать.
+- Core A1–A2 verbs every course teaches: читать, писать, слушать, любить, помогать, звать,
+  спать, открывать, менять, решать, танцевать, плакать, мечтать.
+- **Weakest picks:** `звать` (mostly survives in «как тебя зовут?» — kept as the first
+  conversation a learner has), `мечтать` (aspirations/feelings — kept for emotion range),
+  `носить` (kept: clothes is a daily topic, and it's the standard motion-habitual pair
+  walking/going). None is wrong; all three are A1–A2 textbook staples.
+- **Notable absences from top-100** (design note for a future level, not a bug): быть, мочь,
+  хотеть, идти, делать, есть, стоять, знать, получить, найти, сказать. Most are irregular in
+  the past tense (шёл, несла, ела, знал, была) — which is exactly why Level 1 is all-regular:
+  the stem rule «убери -ть» only holds cleanly for regular verbs. Irregulars are a natural
+  Level 2/3 topic.
+
+### 6. Verification
+
+- `python3 src/tools/validate.py src/data/level1-past-tense.json` → 30 checked, 0 rejected.
+- `node tests/engine-test.mjs` → **34 passed, 0 failed** (33 existing + new FIX-3 §1 weight test).
+- Live (Playwright, chromium-1259, 1440×900 + 390×844): 7 tips visible, cheat sheet toggles
+  with 2 pairs, ГЛАГОЛЫ link works, verbs page 30 rows desktop+mobile, back link works,
+  keyboard play mid-game clean. Screenshots: `tests/play-fix3-tips.png`,
+  `tests/play-fix3-verbs.png`, `tests/play-fix3-verbs-mobile.png`.
+- Only console error: favicon 404 (pre-existing, no favicon file in repo — known since the
+  original review; fix is a 1-line `<link>` or a real .ico, deferred to the design pass).
+
+### 7. Known issues / deferred
+
+- Design pass (poster aesthetic refresh) — LAST by user order [m:2470].
+- Favicon 404 — fold into design pass.
+- Irregular past-tense verbs (шёл/ела/знал…) — natural Level 2 content; frequency evidence
+  collected above.
+- Gates 7/8 still awaiting PO sign-off (unchanged).

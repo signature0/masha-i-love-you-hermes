@@ -34,7 +34,26 @@
     };
   }
 
-  function pickTarget(rng) { return ENDING_KEYS[Math.floor(rng() * ENDING_KEYS.length)]; }
+  // MISHIMA-FIX-3 §1: real speech weights past-tense targets unevenly — neuter subjects
+  // (оно) are the rarest case, plural and feminine are the workhorses. Uniform 25% each
+  // over-drilled -ло. Weights are data-driven (target_weights in the level JSON) with a
+  // sane default so embedded/old data keeps working.
+  var TARGET_WEIGHT_DEFAULT = { m: 35, f: 35, n: 10, pl: 20 };
+  function pickTarget(rng, weights) {
+    var w = weights || TARGET_WEIGHT_DEFAULT;
+    var total = 0, i;
+    for (i = 0; i < ENDING_KEYS.length; i++) total += (w[ENDING_KEYS[i]] || 0);
+    if (total <= 0) return ENDING_KEYS[Math.floor(rng() * ENDING_KEYS.length)];
+    var r = rng() * total;
+    for (i = 0; i < ENDING_KEYS.length; i++) {
+      r -= (w[ENDING_KEYS[i]] || 0);
+      if (r <= 0) return ENDING_KEYS[i];
+    }
+    return ENDING_KEYS[ENDING_KEYS.length - 1];
+  }
+  function targetWeights(s) {
+    return (s.data && s.data.target_weights) || TARGET_WEIGHT_DEFAULT;
+  }
 
   // RULES-001 §5: a mistaken word returns more often until answered correctly TWICE.
   function weightedVerb(data, reviewState, exclude, rng) {
@@ -103,7 +122,7 @@
       fv = pool.length ? weightedVerb(s.data, {}, fillSeen, s.rng)
                        : weightedVerb(s.data, {}, {}, s.rng);  // tiny vocab: duplicates unavoidable
       fillSeen[fv.infinitive] = true;
-      s.lanes.push({ verb: fv, target: pickTarget(s.rng), pile: [] });
+      s.lanes.push({ verb: fv, target: pickTarget(s.rng, targetWeights(s)), pile: [] });
     }
     spawnBlock(s);
     return s;
@@ -205,7 +224,7 @@
 
       s.justAnswered = lane.verb.infinitive;   // MISHIMA-FIX-2 §2b
       lane.verb = pickVerbOnLanes(s);
-      lane.target = pickTarget(s.rng);
+      lane.target = pickTarget(s.rng, targetWeights(s));
       var newLevel = 1 + Math.floor(s.clears / SCORE_PER_LEVEL);
       if (newLevel > s.level) { s.level = newLevel; emit(s, "levelUp", { level: newLevel }); }
     } else {
@@ -282,6 +301,7 @@
     LEARN_PAUSE_ON: LEARN_PAUSE_ON, LEARN_PAUSE_OFF: LEARN_PAUSE_OFF,
     STREAK_ROW_CLEAR: STREAK_ROW_CLEAR,
     ENDINGS: ENDINGS, ENDING_KEYS: ENDING_KEYS, PRONOUNS: PRONOUNS,
+    TARGET_WEIGHT_DEFAULT: TARGET_WEIGHT_DEFAULT, pickTarget: pickTarget,
     speedFor: speedFor, createState: createState, update: update,
     landingRow: landingRow, learning: learning,
     // RULES-001 §7: subscribe to the named event queue; returns an unsubscribe fn.

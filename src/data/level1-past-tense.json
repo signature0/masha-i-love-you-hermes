@@ -7,6 +7,12 @@
     "-ло",
     "-ли"
   ],
+  "target_weights": {
+    "m": 35,
+    "f": 35,
+    "n": 10,
+    "pl": 20
+  },
   "explanations": {
     "m": "он → masculine → -л",
     "f": "она → feminine → -ла",
@@ -25,6 +31,8 @@
         "pl": "читали"
       },
       "meaning_en": "to read",
+      "why_ru": "чтение каждый день",
+      "why_en": "Everyday core — books, screens, homework.",
       "tag": "regular"
     },
     {
@@ -37,6 +45,8 @@
         "pl": "говорили"
       },
       "meaning_en": "to speak",
+      "why_ru": "речь — первое, что учат",
+      "why_en": "Speech is the first thing learners need; top-5 frequency.",
       "tag": "regular"
     },
     {
@@ -49,6 +59,8 @@
         "pl": "работали"
       },
       "meaning_en": "to work",
+      "why_ru": "работа — тема жизни",
+      "why_en": "Work is a daily topic; top-frequency verb.",
       "tag": "regular"
     },
     {
@@ -61,6 +73,8 @@
         "pl": "играли"
       },
       "meaning_en": "to play",
+      "why_ru": "дети, игры, спорт",
+      "why_en": "Play/sport — daily life for kids and adults.",
       "tag": "regular"
     },
     {
@@ -73,6 +87,8 @@
         "pl": "писали"
       },
       "meaning_en": "to write",
+      "why_ru": "писать сообщения",
+      "why_en": "Writing messages is a daily habit.",
       "tag": "regular"
     },
     {
@@ -85,6 +101,8 @@
         "pl": "слушали"
       },
       "meaning_en": "to listen",
+      "why_ru": "музыка, подкасты",
+      "why_en": "Listening — music, podcasts, lectures.",
       "tag": "regular"
     },
     {
@@ -97,6 +115,8 @@
         "pl": "смотрели"
       },
       "meaning_en": "to look, to watch",
+      "why_ru": "смотреть фильмы",
+      "why_en": "Watching films/TV — daily routine.",
       "tag": "regular"
     },
     {
@@ -109,6 +129,8 @@
         "pl": "думали"
       },
       "meaning_en": "to think",
+      "why_ru": "думать — базовый глагол",
+      "why_en": "Thinking — one of the most common verbs.",
       "tag": "regular"
     },
     {
@@ -121,6 +143,8 @@
         "pl": "жили"
       },
       "meaning_en": "to live",
+      "why_ru": "жить где — базовый вопрос",
+      "why_en": "Where you live — a core daily question; top-15.",
       "tag": "regular"
     },
     {
@@ -133,6 +157,8 @@
         "pl": "любили"
       },
       "meaning_en": "to love",
+      "why_ru": "любить/любить кого",
+      "why_en": "Feelings verb; loves/likes people and food.",
       "tag": "regular"
     },
     {
@@ -145,6 +171,8 @@
         "pl": "понимали"
       },
       "meaning_en": "to understand",
+      "why_ru": "понимать — ключ к учёбе",
+      "why_en": "Understanding — key for any learner; top-20.",
       "tag": "regular"
     },
     {
@@ -157,6 +185,8 @@
         "pl": "помогали"
       },
       "meaning_en": "to help",
+      "why_ru": "помогать — вежливость",
+      "why_en": "Helping — everyday social verb.",
       "tag": "regular"
     },
     {
@@ -169,6 +199,8 @@
         "pl": "звали"
       },
       "meaning_en": "to call, to invite",
+      "why_ru": "как зовут? — знакомство",
+      "why_en": "«Как тебя зовут?» — the first conversation any learner has.",
       "tag": "regular"
     },
     {
@@ -181,6 +213,8 @@
         "pl": "брали"
       },
       "meaning_en": "to take",
+      "why_ru": "брать/взять — базовое действие",
+      "why_en": "To take — one of the most common actions; top-25.",
       "tag": "regular"
     },
     {
@@ -193,6 +227,8 @@
         "pl": "давали"
       },
       "meaning_en": "to give",
+      "why_ru": "давать — базовое действие",
+      "why_en": "To give — pairs with брать; very common.",
       "tag": "regular"
     },
     {
@@ -205,6 +241,8 @@
         "pl": "покупали"
       },
       "meaning_en": "to buy",
+      "why_ru": "покупать — магазин",
+      "why_en": "Buying — shopping is a daily activity.",
       "tag": "regular"
     },
     {
@@ -217,6 +255,8 @@
         "pl": "танцевали"
       },
       "meaning_en": "to dance",
+      "why_ru": "танцы — хобби",
+      "why_en": "Dancing — hobbies and social life.",
       "tag": "regular"
     },
     {
@@ -229,6 +269,8 @@
         "pl": "отдыхали"
       },
       "meaning_en": "to rest",
+      "why_ru": "отдыхать — восстановление",
+      "why_en": "Resting — weekends and daily recovery.",
       "tag": "regular"
     },
     {
@@ -241,6 +283,8 @@
         "pl": "гуляли"
       },
       "meaning_en": "to walk, to stroll",
+      "why_ru": "гулять — прогулки",
+      "why_en": "Walking/strolling — daily routine verb.",
       "tag": "regular"
     },
     {
@@ -253,6 +297,8 @@
         "pl": "готовили"
       },
       "meaning_en": "to cook",
+      "why_ru": "готовить — еда каждый день",
+      "why_en": "Cooking — food is a daily topic.",
       "tag": "regular"
     },
     {
@@ -265,6 +311,8 @@
         "pl": "учили"
       },
       "meaning_en": "to study, to teach",
+      "why_ru": "учить — учёба",
+      "why_en": "Studying/teaching — the learner's own verb.",
       "tag": "regular"
     },
     {
@@ -277,6 +325,8 @@
         "pl": "спали"
       },
       "meaning_en": "to sleep",
+      "why_ru": "спать — каждый день",
+      "why_en": "Sleep — daily life; irregular stem (спал) worth learning.",
       "tag": "regular"
     },
     {
@@ -289,6 +339,8 @@
         "pl": "мечтали"
       },
       "meaning_en": "to dream",
+      "why_ru": "мечтать — чувства",
+      "why_en": "Dreaming/aspiring — feelings and goals.",
       "tag": "regular"
     },
     {
@@ -301,6 +353,8 @@
         "pl": "плакали"
       },
       "meaning_en": "to cry",
+      "why_ru": "плакать — чувства",
+      "why_en": "Crying — emotions vocabulary.",
       "tag": "regular"
     },
     {
@@ -313,6 +367,8 @@
         "pl": "видели"
       },
       "meaning_en": "to see",
+      "why_ru": "видеть — зрение",
+      "why_en": "Seeing — top-10 frequency verb.",
       "tag": "regular"
     },
     {
@@ -325,6 +381,8 @@
         "pl": "носили"
       },
       "meaning_en": "to carry, to wear",
+      "why_ru": "носить одежду",
+      "why_en": "Wearing/carrying — clothes is a daily topic.",
       "tag": "regular"
     },
     {
@@ -337,6 +395,8 @@
         "pl": "ехали"
       },
       "meaning_en": "to go, to travel",
+      "why_ru": "ехать — транспорт",
+      "why_en": "Going by transport — movement verb; note gender agreement.",
       "tag": "regular"
     },
     {
@@ -349,6 +409,8 @@
         "pl": "открывали"
       },
       "meaning_en": "to open",
+      "why_ru": "открывать — двери",
+      "why_en": "Opening — daily objects (doors, windows).",
       "tag": "regular"
     },
     {
@@ -361,6 +423,8 @@
         "pl": "меняли"
       },
       "meaning_en": "to change",
+      "why_ru": "менять — обмен",
+      "why_en": "Changing/swapping — daily transactions.",
       "tag": "regular"
     },
     {
@@ -373,6 +437,8 @@
         "pl": "решали"
       },
       "meaning_en": "to decide",
+      "why_ru": "решать — задачи",
+      "why_en": "Deciding/solving — thinking and problems.",
       "tag": "regular"
     }
   ]
