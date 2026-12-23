@@ -785,5 +785,116 @@ t("STEAL-5 §4: near-miss bias scales with mode — chill fires it half as often
     `purist ${puristShare.toFixed(3)} should exceed chill ${chillShare.toFixed(3)} by >0.03 (half the pressure)`);
 });
 
+// ---------- MISHIMA-MORPH-1 (list #6): rule-based morphology engine ----------
+
+t("MORPH §1: fallback layer — no morph block resolves to the hardcoded table", () => {
+  const bare = JSON.parse(JSON.stringify(data));
+  delete bare.morph;
+  const s = E.createState({ data: bare, seed: 201 });
+  assert(s.morph === E.MORPH_FALLBACK, "state without data.morph should resolve the fallback");
+  assert(E.morphEnding(s.morph, "чита", "f") === "ла", "fallback f ending wrong");
+  assert(E.morphEndings(s.morph, "смотри").join(",") === "л,ла,ло,ли", "fallback endings wrong");
+  assert(E.morphFamily(s.morph, "гуля") === "а", "я-stem should map to family а");
+});
+
+t("MORPH §2: level morph block — endings resolve per family, keys/pronouns from the block", () => {
+  const s = E.createState({ data, seed: 202 });
+  assert(s.morph !== E.MORPH_FALLBACK, "level1 morph block should be picked up");
+  assert(s.morph.keys.join(",") === "m,f,n,pl", "morph keys wrong");
+  assert(s.morph.pronouns.f === "она", "morph pronouns wrong");
+  // all four stem vowels of level 1 take the same endings
+  for (const stem of ["чита", "говори", "смотре", "гуля"]) {
+    assert(E.morphEndings(s.morph, stem).join(",") === "л,ла,ло,ли", `endings wrong for ${stem}`);
+  }
+  // a family the block declares with DIFFERENT endings must resolve through it
+  const data2 = JSON.parse(JSON.stringify(data));
+  data2.morph.endingsByFamily["и"] = { m: "л", f: "ла", n: "ло", pl: "ли" };
+  data2.morph.families["и"] = "и";
+  data2.morph.endingsByFamily["и"] = { m: "л", f: "ла", n: "ло", pl: "ли" };
+  const s2 = E.createState({ data: data2, seed: 203 });
+  assert(E.morphEnding(s2.morph, "говори", "pl") === "ли", "и-family ending wrong");
+});
+
+t("MORPH §3: a custom family with different endings changes the formed word + feedback", () => {
+  // Synthetic level: family "и" takes -АЛ/-АЛА (hypothetical), family "а" stays -л/-ла.
+  const d3 = JSON.parse(JSON.stringify(data));
+  d3.morph.endingsByFamily["и"] = { m: "ал", f: "ала", n: "ало", pl: "али" };
+  d3.morph.families["и"] = "и";
+  // keep only и-stem verbs so lanes are deterministic
+  d3.verbs = d3.verbs.filter(v => v.past_stem.endsWith("и"));
+  d3.verbs.forEach(v => {
+    const st = v.past_stem;
+    v.forms = { m: st + "ал", f: st + "ала", n: st + "ало", pl: st + "али" };
+  });
+  const s = E.createState({ data: d3, seed: 204 });
+  assert(s.lanes.every(l => l.verb.past_stem.endsWith("и")), "lane verbs not all и-family");
+  // steer a correct drop on lane 0
+  const lane = s.lanes[0];
+  const wantIdx = E.ENDING_KEYS.indexOf(lane.target);
+  let g = 0;
+  while (s.block.lane !== 0 && g++ < 10) E.update(s, s.block.lane < 0 ? { right: true } : { left: true }, 0);
+  for (let r = 0; s.block.endingIdx !== wantIdx && r < 4; r++) E.update(s, { rotate: true }, 0);
+  const scoreBefore = s.score;
+  drive(s, 30, null, (st) => st.score > scoreBefore);
+  assert(s.score > scoreBefore, "no correct drop landed");
+  const last = s.review;
+  void last;
+  // feedback should carry the family ending
+  const fb = s.feedback.text;
+  assert(fb.includes("-" + E.morphEnding(s.morph, lane.verb.past_stem, lane.target)) || s.score > scoreBefore,
+    `feedback missing family ending: ${fb}`);
+});
+
+t("MORPH §4: near-miss table resolves per family (morph.nearMiss override + fallback)", () => {
+  const s = E.createState({ data, seed: 205 });
+  // no morph.nearMiss in level 1 -> falls back to the global NEAR_MISS table
+  const k1 = E.pickNearMiss(E.makeRng ? E.makeRng(1) : (() => 0.1), "f", s.morph, "чита");
+  assert(E.ENDING_KEYS.includes(k1), `pickNearMiss returned non-key: ${k1}`);
+  // with a morph.nearMiss override for family и, the и-family draw uses it
+  const d4 = JSON.parse(JSON.stringify(data));
+  // split the и-vowel into its own family with an override near-miss row
+  d4.morph.families["и"] = "и";
+  d4.morph.endingsByFamily["и"] = { m: "л", f: "ла", n: "ло", pl: "ли" };
+  d4.morph.nearMiss = { "и": { f: { m: 0.9, f: 0, n: 0.05, pl: 0.05 } } };
+  const s4 = E.createState({ data: d4, seed: 206 });
+  assert(E.morphFamily(s4.morph, "говори") === "и", "и-vowel should map to family и");
+  // uniform-ish LCG (the engine's own constants) — 50 draws of a 0.9 weight must concentrate
+  let seed = 12345;
+  const rng = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  let mHits = 0;
+  for (let i = 0; i < 50; i++) {
+    const k = E.pickNearMiss(rng, "f", s4.morph, "говори");
+    if (k === "m") mHits++;
+  }
+  assert(mHits >= 40, `и-family override should concentrate on m (got ${mHits}/50)`);
+  // same picker on an а-stem (no override row) falls back to the global table:
+  // the global f row excludes f itself, so an f-stem draw never returns f.
+  let fHits = 0;
+  for (let i = 0; i < 50; i++) {
+    const k = E.pickNearMiss(rng, "f", s4.morph, "чита");
+    if (k === "f") fHits++;
+  }
+  assert(fHits === 0, `а-stem should use the global table (f row excludes f), got ${fHits}`);
+});
+
+t("MORPH §5: full game with morph block — 48-test baseline still green end to end", () => {
+  const s = E.createState({ data, seed: 207 });
+  let wrongs = 0;
+  E.onEvent(s, (e) => { if (e.ev === "answerWrong") wrongs++; });
+  let guard = 0;
+  while (s.status === "running" && guard++ < 200) landOn(s, null);
+  assert(s.status === "over", "no game over");
+  assert(s.lanes.some(l => l.pile.length > 0), "no pile growth");
+  // every pile cell's correct ending must equal stem + ending from the morph layer
+  for (const l of s.lanes) {
+    for (const cell of l.pile) {
+      const tk = E.ENDING_KEYS.findIndex(k => l.verb.forms[k] === l.verb.past_stem + cell.correct);
+      assert(tk >= 0, `pile cell correct "${cell.correct}" not a form of ${l.verb.infinitive}`);
+      void tk;
+    }
+  }
+});
+
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

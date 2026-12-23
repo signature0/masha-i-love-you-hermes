@@ -13,6 +13,59 @@
     "n": 10,
     "pl": 20
   },
+  "morph": {
+    "keys": [
+      "m",
+      "f",
+      "n",
+      "pl"
+    ],
+    "pronouns": {
+      "m": "он",
+      "f": "она",
+      "n": "оно",
+      "pl": "они"
+    },
+    "pronounsEn": {
+      "m": "he",
+      "f": "she",
+      "n": "it",
+      "pl": "they"
+    },
+    "endingsByFamily": {
+      "а": {
+        "m": "л",
+        "f": "ла",
+        "n": "ло",
+        "pl": "ли"
+      },
+      "и": {
+        "m": "л",
+        "f": "ла",
+        "n": "ло",
+        "pl": "ли"
+      },
+      "е": {
+        "m": "л",
+        "f": "ла",
+        "n": "ло",
+        "pl": "ли"
+      },
+      "я": {
+        "m": "л",
+        "f": "ла",
+        "n": "ло",
+        "pl": "ли"
+      }
+    },
+    "families": {
+      "а": "а",
+      "е": "а",
+      "и": "а",
+      "я": "а"
+    },
+    "note": "MORPH-1: Level 1's four stem vowels all take the -л/-ла/-ло/-ли endings. The engine reads this block when present; without it the hardcoded table is the fallback. A future level (e.g. -ал vs -ял families, or present tense) declares its own families here."
+  },
   "explanations": {
     "m": "он → masculine → -л",
     "f": "она → feminine → -ла",

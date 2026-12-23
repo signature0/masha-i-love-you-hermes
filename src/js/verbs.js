@@ -2,6 +2,21 @@
 // fallback as the game, so file:// works without a server too.
 (function () {
   var PRON = { m: "он", f: "она", n: "оно", pl: "они" };
+  // MISHIMA-MORPH-1: paradigm endings come from the level's morphology layer when present,
+  // falling back to the hardcoded past-tense table. The engine exports the resolver.
+  function morphOf(data) {
+    var E = window.PadezhEngine;
+    if (E && data && data.morph) return E.morph({ data: data });
+    return { keys: ["m", "f", "n", "pl"], endingsByFamily: null };
+  }
+  function endingFor(m, v, key) {
+    if (m.endingsByFamily) {
+      var E2 = window.PadezhEngine;
+      if (E2) return E2.morphEnding(m, v.past_stem, key);
+    }
+    var FALL = { m: "-л", f: "-ла", n: "-ло", pl: "-ли" };
+    return FALL[key];
+  }
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -10,7 +25,7 @@
     return e;
   }
 
-  function row(v, rank, why) {
+  function row(v, rank, why, morph) {
     var tr = el("tr");
     var td = el("td", "v-num"); td.textContent = String(rank);
     var tdInf = el("td", "v-inf");
@@ -18,7 +33,7 @@
     if (v.why_ru) tdInf.appendChild(el("span", "v-why-ru", v.why_ru));
     var tdEn = el("td", "v-en"); tdEn.textContent = v.meaning_en;
     var tdForms = el("td", "v-forms");
-    var pairs = [["m", "-л"], ["f", "-ла"], ["n", "-ло"], ["pl", "-ли"]];
+    var pairs = morph.keys.map(function (k) { return [k, endingFor(morph, v, k)]; });   // MISHIMA-MORPH-1
     for (var i = 0; i < pairs.length; i++) {
       var k = pairs[i][0], suf = pairs[i][1];
       var cell = el("span", "v-form");
@@ -41,9 +56,10 @@
     var note = document.getElementById("verb-count-note");
     if (!tbody) return;
     var verbs = data.verbs || [];
+    var morph = morphOf(data);   // MISHIMA-MORPH-1
     tbody.textContent = "";
     for (var i = 0; i < verbs.length; i++) {
-      tbody.appendChild(row(verbs[i], i + 1, verbs[i].why_en || ""));
+      tbody.appendChild(row(verbs[i], i + 1, verbs[i].why_en || "", morph));
     }
     if (note) note.textContent = verbs.length + " verbs · all regular past tense · stress shown in game";
   }

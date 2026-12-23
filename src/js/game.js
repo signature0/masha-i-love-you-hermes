@@ -114,8 +114,13 @@
     lanePopHeadEl.appendChild(t);
     var gl = document.createElement("span");
     gl.className = "gloss";
-    gl.textContent = E.PRONOUNS[lane.target] + " → " + v.past_stem + "-" + E.ENDINGS[E.ENDING_KEYS.indexOf(lane.target)] + "  ·  " +
-      (PRONOUNS_EN[lane.target] || lane.target) + " · он -л / она -ла / оно -ло / они -ли";
+    // MISHIMA-MORPH-1: paradigm line comes from the level's morphology layer
+    var mPh = state.morph;
+    var paradigm = mPh.keys.map(function (k) {
+      return mPh.pronouns[k] + " -" + E.morphEnding(mPh, v.past_stem, k);
+    }).join(" / ");
+    gl.textContent = mPh.pronouns[lane.target] + " → " + v.past_stem + "-" + E.morphEnding(mPh, v.past_stem, lane.target) + "  ·  " +
+      (PRONOUNS_EN[lane.target] || lane.target) + " · " + paradigm;
     lanePopHeadEl.appendChild(gl);
     // why line: srGap > 0 means the engine is weighting this verb back in
     var rs = (state.reviewState && state.reviewState[inf]) || null;
@@ -304,9 +309,9 @@
     }
     if (s.status !== "over") {
       var bx = s.block.lane * cw, by = s.block.y * ch;              // y in tile rows
-      block(bx, by, "-" + E.ENDINGS[s.block.endingIdx], "#C1121F");
+      block(bx, by, "-" + E.morphEndings(s.morph, s.lanes[s.block.lane] ? s.lanes[s.block.lane].verb.past_stem : "")[s.block.endingIdx], "#C1121F");   // MISHIMA-MORPH-1
       ctx.fillStyle = "#f4ecdc";
-      for (var d = 0; d < E.ENDINGS.length; d++) {
+      for (var d = 0; d < s.morph.keys.length; d++) {   // MISHIMA-MORPH-1: one pip per morph key
         ctx.beginPath();
         ctx.arc(bx + (cw * (0.25 + 0.17 * d)), by + ch * 0.82, (d === s.block.endingIdx ? 3 : 2) * (window.devicePixelRatio || 1), 0, Math.PI * 2);
         ctx.fill();
@@ -390,7 +395,10 @@
       chip.textContent = pileN > 0 ? String(pileN) : "";
       el.classList.toggle("danger", pileN >= 4);
     }
-    if (hud.next) hud.next.textContent = "-" + E.ENDINGS[s.block ? s.nextEndingIdx : 0];
+    // MISHIMA-MORPH-1: the next block's lane is not known at spawn time (blocks spawn
+    // centre); the family is resolved at lock. Level 1's families share endings, so the
+    // fallback family is exact here; a multi-family level shows the a-family preview.
+    if (hud.next) hud.next.textContent = "-" + E.morphEndings(s.morph, "")[s.block ? s.nextEndingIdx : 0];
     var fb = s.feedback || {};
     // RULES-001: the wrong-answer feedback shares the engine's learn-pause timer — one clock,
     // sim time, frozen while paused. The correct answer stays visible exactly as long as
@@ -625,6 +633,15 @@
   // MISHIMA-STEAL-5: mode toggle — PURIST (baseline) / CHILL (slower, half near-miss, pile 8).
   // Live switch: E.setMode keeps the same state object; nothing retroactive.
   var modeBtn = document.getElementById("mode-toggle");
+  // MISHIMA-MORPH-1: the static cheatsheet pairs follow the level's morphology layer.
+  function syncCheatsheet(m) {
+    if (!m || !m.keys) return;
+    var map = { m: "cs-m", f: "cs-f", n: "cs-n", pl: "cs-pl" };
+    m.keys.forEach(function (k) {
+      var el = document.getElementById(map[k]);
+      if (el && m.pronouns[k]) el.textContent = m.pronouns[k] + " -" + E.morphEnding(m, "", k);
+    });
+  }
   function applyModeLabel(m) {
     if (!modeBtn) return;
     modeBtn.textContent = m === "chill" ? "РЕЖИМ: CHILL" : "РЕЖИМ: PURIST";
@@ -675,6 +692,7 @@
       var laneCount = window.matchMedia("(min-width: 900px)").matches ? 5 : 3;
       state = E.createState({ data: levelData, laneCount: laneCount, memory: srLoad() || {}, mode: modeLoad() || undefined });
       applyModeLabel(state.mode);   // MISHIMA-STEAL-5
+      syncCheatsheet(state.morph);   // MISHIMA-MORPH-1
       gameoverEl.hidden = true;
       lastTs = 0;
       requestAnimationFrame(frame);   // `frame` is the rAF loop function

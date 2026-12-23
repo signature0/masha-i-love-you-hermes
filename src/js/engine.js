@@ -31,6 +31,67 @@
   var PRONOUNS = { m: "он", f: "она", n: "оно", pl: "они" };
   var PRONOUNS_EN = { m: "he", f: "she", n: "it", pl: "they" };
   var E_ENDINGS_BY_KEY = {}; ENDING_KEYS.forEach(function (k, i) { E_ENDINGS_BY_KEY[k] = ENDINGS[i]; });
+
+  // ---------- MISHIMA-MORPH-1: rule-based morphology layer (list #6) ----------
+  // The past-tense ending a stem takes is a function of the stem's LAST VOWEL:
+  //   а/я → л/ла/ло/ли   и/е → л/ла/ло/ли  (same endings, different stem vowel)
+  // Level 1 hardcodes the а-family; a `morph` block in the level JSON declares the
+  // families for any level. Every rule point resolves through morph(s); when the level
+  // has no morph block, the hardcoded table is the fallback — Level 1 is bit-identical.
+  var MORPH_FALLBACK = {
+    keys: ENDING_KEYS,
+    pronouns: PRONOUNS,
+    pronounsEn: PRONOUNS_EN,
+    endingsByFamily: {},            // filled per family below
+    families: {}                    // stem-vowel -> family id
+  };
+  ENDING_KEYS.forEach(function (k, i) { MORPH_FALLBACK.endingsByFamily["а"] = MORPH_FALLBACK.endingsByFamily["а"] || {}; MORPH_FALLBACK.endingsByFamily["а"][k] = ENDINGS[i]; });
+  // Default: every stem vowel maps to the а-family (the Level 1 reality: all four
+  // stem vowels — а я и е — take the SAME -л/-ла/-ло/-ли endings).
+  ["а", "я", "и", "е"].forEach(function (v) { MORPH_FALLBACK.families[v] = "а"; });
+
+  function familyOfStem(stem) {
+    if (!stem) return "а";
+    var last = stem.charAt(stem.length - 1);
+    return MORPH_FALLBACK.families[last] != null ? MORPH_FALLBACK.families[last] : "а";
+  }
+  // Resolve the morphology layer for a state: level JSON `morph` block wins, fallback otherwise.
+  // Shape: { keys:[...], pronouns:{k:..}, pronounsEn:{k:..}, endingsByFamily:{fam:{k:ending}},
+  //          families:{stemVowel:famId}, nearMiss:{fam:{k:{k2:weight}}} }
+  function morph(s) {
+    var m = s.data && s.data.morph;
+    if (!m || !m.endingsByFamily || !m.families) return MORPH_FALLBACK;
+    return {
+      keys: m.keys || ENDING_KEYS,
+      pronouns: m.pronouns || PRONOUNS,
+      pronounsEn: m.pronounsEn || PRONOUNS_EN,
+      endingsByFamily: m.endingsByFamily,
+      families: m.families,
+      nearMiss: m.nearMiss || null
+    };
+  }
+  function morphFamily(m, stem) {
+    var last = stem ? stem.charAt(stem.length - 1) : "а";
+    return m.families[last] != null ? m.families[last] : Object.keys(m.families)[0];
+  }
+  function morphEnding(m, stem, key) {
+    var fam = morphFamily(m, stem);
+    var e = m.endingsByFamily[fam] && m.endingsByFamily[fam][key];
+    return e != null ? e : E_ENDINGS_BY_KEY[key];
+  }
+  function morphEndings(m, stem) {   // index-aligned array like ENDINGS
+    var fam = morphFamily(m, stem);
+    var row = m.endingsByFamily[fam] || {};
+    return m.keys.map(function (k) { return row[k] != null ? row[k] : E_ENDINGS_BY_KEY[m.keys.indexOf(k)]; });
+  }
+  function morphNearMiss(m, stem, targetKey) {
+    if (m.nearMiss) {
+      var fam = morphFamily(m, stem);
+      var row = m.nearMiss[fam] && m.nearMiss[fam][targetKey];
+      if (row) return row;
+    }
+    return NEAR_MISS[targetKey] || NEAR_MISS.m;
+  }
   var SCORE_PER_LEVEL = 5;    // level up every N correct answers
 
   function speedFor(levelNum) {
@@ -82,17 +143,22 @@
                     f: { m: 0.45, f: 0.00, n: 0.20, pl: 0.35 },
                     n: { m: 0.35, f: 0.45, n: 0.00, pl: 0.20 },
                     pl: { m: 0.35, f: 0.45, n: 0.20, pl: 0.00 } };
-  function pickNearMiss(rng, targetKey) {
+  function pickNearMiss(rng, targetKey, morphL, stem) {   // MISHIMA-MORPH-1: morph override
     var w = NEAR_MISS[targetKey] || NEAR_MISS.m;
-    var total = 0, i;
-    for (i = 0; i < ENDING_KEYS.length; i++) total += (w[ENDING_KEYS[i]] || 0);
-    if (total <= 0) return ENDING_KEYS[Math.floor(rng() * ENDING_KEYS.length)];
-    var r = rng() * total;
-    for (i = 0; i < ENDING_KEYS.length; i++) {
-      r -= (w[ENDING_KEYS[i]] || 0);
-      if (r <= 0) return ENDING_KEYS[i];
+    var keys = ENDING_KEYS;
+    if (morphL) {   // level morphology: family-specific near-miss table + key domain
+      w = morphNearMiss(morphL, stem, targetKey);
+      keys = morphL.keys;
     }
-    return ENDING_KEYS[ENDING_KEYS.length - 1];
+    var total = 0, i;
+    for (i = 0; i < keys.length; i++) total += (w[keys[i]] || 0);
+    if (total <= 0) return keys[Math.floor(rng() * keys.length)];
+    var r = rng() * total;
+    for (i = 0; i < keys.length; i++) {
+      r -= (w[keys[i]] || 0);
+      if (r <= 0) return keys[i];
+    }
+    return keys[keys.length - 1];
   }
   // Bias one spawn draw: with probability p, redraw the next ending as a near-miss of
   // the most likely lane target (the block's landing lane is player-chosen, so the lane
@@ -105,7 +171,11 @@
       counts[k] = (counts[k] || 0) + 1;
       if (counts[k] > bestC) { bestC = counts[k]; best = k; }
     }
-    s.nextEndingIdx = ENDING_KEYS.indexOf(pickNearMiss(s.rng, best));
+    // MISHIMA-MORPH-1: the near-miss table comes from the level's morphology layer;
+    // the family is taken from the dominant lane's stem (the block lands where the player
+    // steers it, so the lane mix is the honest reference — same reasoning as the counts).
+    var stem0 = s.lanes.length ? s.lanes[0].verb.past_stem : "";
+    s.nextEndingIdx = s.morph.keys.indexOf(pickNearMiss(s.rng, best, s.morph, stem0));
   }
 
   // MISHIMA-STEAL-2 §A (spaced repetition): `base` is the LIFETIME memory map (persisted
@@ -167,6 +237,7 @@
       reviewState: {},                 // RULES-001 §5: infinitive -> {wrong, correct}
       memory: opts.memory || null,     // MISHIMA-STEAL-2: lifetime map (browser layer persists it)
       mode: MODES[opts.mode] ? opts.mode : MODE_DEFAULT,   // MISHIMA-STEAL-5: rules/modes matrix
+      morph: null,   // MISHIMA-MORPH-1: resolved after s.data is set
       learnUntil: 0,                   // sim-time gravity freeze until (RULES-001 §4)
       learnPauseS: LEARN_PAUSE_OFF,    // set by the UI from the hints toggle (TUNE §2)
       lastVerb: null,                  // TUNE §1: no immediate verb repeats
@@ -179,6 +250,7 @@
       feedback: { text: "", correct: null, at: 0 },
       review: []                       // wrong answers log: {infinitive, wrongEnding, correct}
     };
+    s.morph = morph(s);   // MISHIMA-MORPH-1: resolve the level's morphology layer once
     // MISHIMA-FIX-2 §2: unique verbs in the initial fill too (replenishment already excluded
     // lane verbs via pickVerbOnLanes; the initial draw did not — танцевать×2 was observable).
     // Falls back to the full pool only when the vocab is smaller than the lane count.
@@ -205,7 +277,7 @@
 
   function spawnBlock(s) {
     s.block = { lane: Math.floor(s.lanes.length / 2), y: 0, endingIdx: s.nextEndingIdx };
-    s.nextEndingIdx = Math.floor(s.rng() * ENDINGS.length);
+    s.nextEndingIdx = Math.floor(s.rng() * s.morph.keys.length);
     biasNextEnding(s, modeCfg(s).nearMiss);   // MISHIMA-STEAL-5: mode scales the near-miss pressure
   }
 
@@ -225,8 +297,9 @@
     if (input.right) moved = 1;
     if (moved) s.block.lane = Math.max(0, Math.min(s.lanes.length - 1, s.block.lane + moved));
     if (input.rotate) {
-      s.block.endingIdx = (s.block.endingIdx + 1) % ENDINGS.length;
-      emit(s, "rotate", { ending: ENDINGS[s.block.endingIdx] });
+      var endings = morphEndings(s.morph, s.lanes[s.block.lane] ? s.lanes[s.block.lane].verb.past_stem : "");
+      s.block.endingIdx = (s.block.endingIdx + 1) % endings.length;
+      emit(s, "rotate", { ending: endings[s.block.endingIdx] });
     }
     // softDrop is NOT buffered/applied during learn pause: nothing may make the block fall.
   }
@@ -255,14 +328,17 @@
 
   function lockBlock(s) {
     var lane = s.lanes[s.block.lane];
-    var ending = ENDINGS[s.block.endingIdx];
-    var key = ENDING_KEYS[s.block.endingIdx]; // same domain as lane.target — ENGINE-001 correctness
-    var pron = PRONOUNS[lane.target];
-    var tk = ENDING_KEYS.indexOf(lane.target); if (tk < 0) tk = 0;
-    var correctEnding = E_ENDINGS_BY_KEY[ENDING_KEYS[tk]];
+    // MISHIMA-MORPH-1: endings/keys/pronouns resolve through the level's morphology layer.
+    var m = s.morph;
+    var endings = morphEndings(m, lane.verb.past_stem);
+    var ending = endings[s.block.endingIdx];
+    var key = m.keys[s.block.endingIdx]; // same domain as lane.target — ENGINE-001 correctness
+    var pron = m.pronouns[lane.target];
+    var tk = m.keys.indexOf(lane.target); if (tk < 0) tk = 0;
+    var correctEnding = morphEnding(m, lane.verb.past_stem, m.keys[tk]);
     // MISHIMA-STEAL-3 §B: the wrong ending the block would land with — near-miss biased by
     // the lane target when the spawn carried the bias, else the block's own ending.
-    var nearMiss = pickNearMiss(s.rng, lane.target);
+    var nearMiss = pickNearMiss(s.rng, lane.target, m, lane.verb.past_stem);
 
     if (key === lane.target) {
       var word = lane.verb.past_stem + ending;
@@ -270,7 +346,7 @@
       if (s.streak > s.bestStreak) s.bestStreak = s.streak;   // MISHIMA-GAMIFY-1 §B
       // FIX-002 §2: exactly one mark — "✓ она (she) → -ла"
       // MISHIMA-FIX-2 §1 (SPEC-001:31/:51): the formed word leads the line — "✓ читала — она (she) → -ла"
-      s.feedback = { text: "✓ " + word + " — " + pron + " (" + PRONOUNS_EN[lane.target] + ") → -" + ending, correct: true, at: s.time };
+      s.feedback = { text: "✓ " + word + " — " + pron + " (" + m.pronounsEn[lane.target] + ") → -" + ending, correct: true, at: s.time };
 
       // RULES-001 §2: remove the TOP mistake block of this lane if one exists.
       var top = null, topIdx = -1;
@@ -319,8 +395,8 @@
       // random ending. The pile, review log, and feedback all use the biased ending.
       // (key is now in the ENDING_KEYS string domain — ENDINGS is the index-aligned ARRAY,
       //  so the string lookup goes through E_ENDINGS_BY_KEY.)
-      if (nearMiss !== key) { s.block.endingIdx = ENDING_KEYS.indexOf(nearMiss); key = nearMiss; }
-      var ending2 = E_ENDINGS_BY_KEY[key];
+      if (nearMiss !== key) { s.block.endingIdx = m.keys.indexOf(nearMiss); key = nearMiss; }
+      var ending2 = morphEnding(m, lane.verb.past_stem, key);   // MISHIMA-MORPH-1
       // MISHIMA-GAMIFY-1 §A: the first wrong answer spends the freeze charge — the streak
       // SURVIVES (the mistake block still lands; only the number is protected). A second
       // wrong answer with the charge spent resets it. Duolingo freeze pattern: forgiveness
@@ -329,7 +405,7 @@
       if (s.freezes > 0 && s.streak > 0) { s.freezes -= 1; froze = true; emit(s, "streakFrozen", { streak: s.streak, froze: true }); }
       else { s.streak = 0; emit(s, "streakFrozen", { streak: s.streak, froze: false }); }
       // RULES-001 §1: mistake block stores BOTH the wrong ending and the correct ending.
-      var correctForm = lane.verb.forms[ENDING_KEYS[tk]];
+      var correctForm = lane.verb.forms[m.keys[tk]];
       lane.pile.push({ wrong: ending2, correct: correctEnding });
       var rstate = s.reviewState[lane.verb.infinitive] || (s.reviewState[lane.verb.infinitive] = { wrong: 0, correct: 0 });
       rstate.wrong += 1;
@@ -341,7 +417,7 @@
       s.review.push({ infinitive: lane.verb.infinitive, wrongEnding: ending2, correct: correctForm });
       // FIX-002 §2: single leading mark — "✗ он (he) → -л. You chose -ла"  (never both marks)
       // MISHIMA-STEAL-3 §B: the "you chose" half is the near-miss form the block landed with.
-      s.feedback = { text: "✗ " + pron + " (" + PRONOUNS_EN[lane.target] + ") → -" + correctEnding + ". You chose -" + ending2 + (froze ? "  ❄ серия заморожена" : ""), correct: false, at: s.time };
+      s.feedback = { text: "✗ " + pron + " (" + m.pronounsEn[lane.target] + ") → -" + correctEnding + ". You chose -" + ending2 + (froze ? "  ❄ серия заморожена" : ""), correct: false, at: s.time };
       emit(s, "answerWrong", { lane: s.block.lane, verb: lane.verb.infinitive, ending: ending2, correctEnding: correctEnding });
 
       if (lane.pile.length >= modeCfg(s).pile) {   // MISHIMA-STEAL-5: mode sets the pile ceiling
@@ -417,6 +493,9 @@
     srGap: srGap,
     // MISHIMA-STEAL-3: near-miss error model (tests read the table + picker directly)
     NEAR_MISS: NEAR_MISS, NEAR_MISS_P: NEAR_MISS_P, pickNearMiss: pickNearMiss,
+    // MISHIMA-MORPH-1: morphology layer (tests + UI read it; levels may override via data.morph)
+    morph: morph, morphFamily: morphFamily, morphEnding: morphEnding, morphEndings: morphEndings,
+    morphNearMiss: morphNearMiss, MORPH_FALLBACK: MORPH_FALLBACK,
     // RULES-001 §7: subscribe to the named event queue; returns an unsubscribe fn.
     onEvent: function (s, fn) { s._subs.push(fn); return function () { s._subs = s._subs.filter(function (f) { return f !== fn; }); }; }
   };
