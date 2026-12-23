@@ -111,17 +111,17 @@
     // FIX-002 §1: tile height = board height / (PILE_LIMIT + 2), width = lane width.
     var s = state, W = canvas.width, H = canvas.height, cw = W / s.lanes.length,
         ch = H / (E.PILE_LIMIT + 2);
-    ctx.fillStyle = "#f4ecdc"; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#1e1e22"; ctx.fillRect(0, 0, W, H);
     // MISHIMA-DESIGN: alternating lane tint — the board reads as lanes, not a page.
     for (var li = 0; li < s.lanes.length; li += 2) {
-      ctx.fillStyle = "rgba(23,19,12,0.045)";
+      ctx.fillStyle = "rgba(244,236,220,0.028)";
       ctx.fillRect(li * cw, 0, cw, H);
     }
     // CLEANUP-001 §3: faint lane dividers only — no horizontal grid lines.
-    ctx.strokeStyle = "rgba(26,26,26,0.18)"; ctx.lineWidth = Math.max(1, Math.round(2 * (window.devicePixelRatio || 1)));
+    ctx.strokeStyle = "rgba(244,236,220,0.10)"; ctx.lineWidth = Math.max(1, Math.round(2 * (window.devicePixelRatio || 1)));
     for (var i = 1; i < s.lanes.length; i++) { ctx.beginPath(); ctx.moveTo(i * cw, 0); ctx.lineTo(i * cw, H); ctx.stroke(); }
     // MISHIMA-DESIGN: recessed-well edge shading (top + sides)
-    ctx.fillStyle = "rgba(23,19,12,0.14)";
+    ctx.fillStyle = "rgba(0,0,0,0.30)";
     ctx.fillRect(0, 0, W, Math.max(2, Math.round(3 * (window.devicePixelRatio || 1))));
     ctx.fillRect(0, 0, Math.max(2, Math.round(3 * (window.devicePixelRatio || 1))), H);
     ctx.fillRect(W - Math.max(2, Math.round(3 * (window.devicePixelRatio || 1))), 0, Math.max(2, Math.round(3 * (window.devicePixelRatio || 1))), H);
@@ -131,19 +131,19 @@
       var fs = Math.min(cw * 0.26, ch * 0.42);
       var bx = x + 3, by = y + 3, bw = cw - 6, bh = ch - 6;
       // drop shadow
-      ctx.fillStyle = "rgba(23,19,12,0.30)";
+      ctx.fillStyle = "rgba(0,0,0,0.38)";
       ctx.fillRect(bx + 3, by + 3, bw, bh);
       // body
       ctx.fillStyle = color; ctx.fillRect(bx, by, bw, bh);
       // bevel: light top+left, dark bottom+right
       var bev = Math.max(2, Math.round(3 * (window.devicePixelRatio || 1)));
-      ctx.fillStyle = "rgba(253,246,234,0.40)";
+      ctx.fillStyle = "rgba(253,246,234,0.22)";
       ctx.fillRect(bx, by, bw, bev);
       ctx.fillRect(bx, by, bev, bh);
-      ctx.fillStyle = "rgba(23,19,12,0.42)";
+      ctx.fillStyle = "rgba(0,0,0,0.45)";
       ctx.fillRect(bx, by + bh - bev, bw, bev);
       ctx.fillRect(bx + bw - bev, by, bev, bh);
-      ctx.fillStyle = "#f4ecdc"; ctx.font = "bold " + Math.round(fs) + "px system-ui, sans-serif";
+      ctx.fillStyle = "#fdf6ea"; ctx.font = "700 " + Math.round(fs) + "px Inter, system-ui, sans-serif";
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText(text, x + cw / 2, y + ch / 2);
     }
@@ -152,7 +152,7 @@
       s.lanes[j].pile.forEach(function (cell, k) {
         // FIX-002 §4: hints ON -> "wrong -> correct"; OFF -> just the wrong ending
         var label = hintsOn ? "-" + cell.wrong + " \u2192 -" + cell.correct : "-" + cell.wrong;
-        block(j * cw, H - (k + 1) * ch, label, "#5a1d24");
+        block(j * cw, H - (k + 1) * ch, label, "#6e2731");
       });
     }
     if (s.status !== "over") {
@@ -208,6 +208,8 @@
     }
     feedbackEl.textContent = visible;   // ENGINE-001: never "undefined"
     feedbackEl.classList.toggle("correct", fb.correct === true);
+    // MISHIMA-UX: the bar states both outcomes — green tint for ✓, red tint for ✗
+    feedbackEl.classList.toggle("wrong", fb.correct === false && visible.length > 0);
   }
   function syncReview() {
     if (!reviewListEl) return;

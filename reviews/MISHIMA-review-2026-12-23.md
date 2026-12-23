@@ -406,4 +406,74 @@ reads as the drawer handle).
 - Custom display typeface (self-hosted woff2) — the biggest remaining document-tell.
 - Favicon (fold into typeface pass or a 1-line `<link>`).
 - Landing squash animation on block impact (needs a canvas-side landing-frame hook).
-- Streak milestone burst (5/10) — needs a new engine event or a game-side streak watch.
+- Streak milestone burst (5/10) — needs a new engine event or a game-side streak watch.---
+
+## Addendum 5 — MISHIMA-UX: full UI/UX pass (2026-12-23)
+
+**Trigger** [m:410]: "The game design hurt my eyes, I want something better. Also I want full UI/UX pass."
+
+### Diagnosis
+
+The design pass was right about *depth* but wrong about *volume*: bevels on every surface, red
+chips in the HUD, saturated cream lane cards, red feedback bar at all times, red 3px borders on
+panels and the stage. When everything is loud, nothing is — and at full-screen the whole board is
+a shouting wall of red on black. System font kept the document feel too.
+
+### The principle
+
+**Quiet game, loud accents.** Structure goes dark and calm (charcoal surfaces, hairline borders);
+red survives only where it carries meaning — the falling block, the ГЛАГОЛЫ link, danger states,
+form-line accents. The constructivist identity stays in the palette, the skewed ПАДЕЖ title, and
+the accent discipline.
+
+### Changes
+
+**Type** (self-hosted, no CDN, font preloads):
+- **Unbounded** (variable 200–900, cyrillic + latin) for display: title, HUD values, game-over.
+- **Inter** (400/600/700, cyrillic + latin) for body. 8 woff2 files in `src/fonts/`.
+- Gotchas found: Inter's Google CSS ships *static* faces per weight — a `font-weight: 500 700`
+  range on the 600 and 700 files made them conflict (browser reported `error` on two faces);
+  exact weights fixed it. Also two `src` urls lost their `400-` filename prefix → 404 → same
+  `error` status. Verified: all 8 faces `loaded`.
+
+**Surfaces** (`style.css` rewritten design layer):
+- Body #131315, panels/HUD #1a1a1d with 1px #2e2e34 hairlines, stage #212126 rounded well.
+- HUD: dark tiles, muted labels, tabular Unbounded values — only ГЛАГОЛЫ stays red (it's a link
+  to a destination, i.e. meaningful). Hints/sound buttons are quiet toggles.
+- Feedback bar: dark strip that *states* outcomes — green tint + border on ✓, red tint on ✗
+  (`wrong` class added in game.js), instead of always-on red.
+- Lane cards: dark, red left-border dropped; danger = hairline orange border + tint + counter
+  chip. Flash-on-correct turned green instead of red-on-red.
+- Controls: charcoal buttons, `0 3px 0` shadow, press-down 2px, red only on `:active`.
+- Formed word `.stem.formed` → green.
+- Game over: dark card, Unbounded heading, one red button.
+
+**Canvas** (game.js): board well dark #1e1e22; lane tint/dark edge shading inverted for dark;
+mistake blocks #6e2731 (red-tinted slate, readable cream label); falling block stays full red —
+it is now the only red thing on the board, which is exactly the point; block labels render in
+Inter 700.
+
+**Verbs page**: same language — hairline rule under head, dark rule cards (cream cards were the
+last shout), muted gloss text, endings in a bright red that pops on dark, back button is a dark
+tile. `.rule-ex` was still #3d362a (cream-card ink) on the new dark card — fixed to `--muted`.
+
+**Favicon**: `src/favicon.svg` — red rounded tile with cream П, linked from both pages.
+
+### Bugs fixed on the way
+
+- **СОВЕТЫ ▸ handle leaked into the desktop right panel** (pre-existing since MISHIMA-DESIGN:
+  the base `display:none` for `#tips-toggle` lived in `verbs.css`, which the game page never
+  loads). Base rule moved into `style.css` *before* the mobile media query.
+- Two Inter 404s / weight-range conflicts (above).
+
+### Verification
+
+- 34/34 engine tests; `node --check` clean; zero JS page errors on desktop 1440×900, mobile
+  390×844, verbs page. All 8 font faces `loaded`. Screenshots: `tests/ux-{desktop,mobile,mobile-tips,verbs}.png`.
+
+### Design backlog after this pass
+
+- ~~display typeface~~ ✓ (Unbounded + Inter)
+- ~~favicon~~ ✓
+- Landing squash on block impact (canvas-side)
+- Streak milestone burst (5/10)
