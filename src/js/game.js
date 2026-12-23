@@ -384,8 +384,10 @@
     }
     for (var i = 0; i < state.lanes.length; i++) {
       if (laneEls[i].dataset.verb !== state.lanes[i].verb.infinitive + "|" + state.lanes[i].target) {
-        laneEls[i].dataset.verb = state.lanes[i].verb.infinitive + "|" + state.lanes[i].target;
         var fresh = laneCard(state.lanes[i]);
+        // PI-FIX-8 (found in verification): stamp the FRESH card — stamping the discarded
+        // one rebuilt every card 60fps, which made lane clicks/popovers flaky.
+        fresh.dataset.verb = state.lanes[i].verb.infinitive + "|" + state.lanes[i].target;
         lanesEl.replaceChild(fresh, laneEls[i]);
         laneEls[i] = fresh;
         // MISHIMA-FIX-2 §3: a correct answer replenishes the lane verb AND forms the word in
