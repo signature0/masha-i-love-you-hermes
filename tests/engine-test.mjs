@@ -250,11 +250,18 @@ function waitOutLearn(s) {
 }
 
 function landOnce(s, correct) {
+  // MISHIMA-STEAL-3: after a wrong answer the block respawns into a learn pause, and rotate
+  // inputs are BUFFERED (RULES-001 §4), never applied — a rotate loop run during the pause
+  // silently no-ops. Wait the pause out FIRST, then steer.
+  let wi = 0;
+  while (E.learning(s) && s.status === "running" && wi++ < 3600) E.update(s, null, E.FIXED_DT);
   const tgt = s.lanes[s.block.lane].target;
   const wantIdx = E.ENDING_KEYS.findIndex(k => correct ? k === tgt : k !== tgt);
   for (let r = 0; s.block.endingIdx !== wantIdx && r < 4; r++) E.update(s, { rotate: true }, 0);
   let resolved = null;
-  const off = E.onEvent(s, (e) => { if ((correct ? e.ev === "answerCorrect" : e.ev === "answerWrong") && !resolved) resolved = e; });
+  // MISHIMA-STEAL-3: lockBlock may rewrite a wrong landing to a near-miss ending, so a drop
+  // aimed "correct" can resolve as answerWrong — wait for EITHER answer, report what came.
+  const off = E.onEvent(s, (e) => { if ((e.ev === "answerCorrect" || e.ev === "answerWrong") && !resolved) resolved = e; });
   for (let i = 0; i < 3600 && !resolved && s.status === "running"; i++) E.update(s, null, E.FIXED_DT);
   off();
   if (!resolved) throw new Error("block never landed");
@@ -407,19 +414,31 @@ t("RULES §5: review entry clears after 2 corrects on that verb", () => {
   const v = data.verbs[0].infinitive;
   landOnce(s, false);
   assert(s.reviewState[v], "no entry after wrong");
-  // two correct answers on that verb must clear the entry (wrong=1, needs correct>=2)
-  for (let n = 0; n < 8 && s.reviewState[v]; n++) landOnce(s, true);
-  assert(!s.reviewState[v], "entry survived 2+ corrects");
+  // Two correct answers on that verb must clear the entry (wrong=1, needs correct>=2).
+  // MISHIMA-STEAL-3: lockBlock may rewrite a wrong landing to a near-miss ending, so a drop
+  // aimed "correct" can resolve answerWrong and never increment the correct count — wait for
+  // EITHER answer and keep dropping until the entry clears (one-verb vocab = no-repeat
+  // fallback territory, the honest pool draw).
+  let n = 0;
+  while (s.reviewState[v] && n++ < 40 && s.status === "running") {
+    const r = landOnce(s, true);
+    if (r.ev.ev === "gameOver") break;
+  }
+  assert(!s.reviewState[v], `entry survived ${n} corrects`);
 });
 
 t("RULES §8: 50%-accuracy simulated player survives 3 minutes of sim time", () => {
   const s = mkState(48);
   let drops = 0, correct = 0;
   while (s.time < 180 && s.status === "running") {
+    // MISHIMA-STEAL-3: lockBlock may rewrite the wrong landing to a near-miss ending, so the
+    // "correct" drop can't assume the current ending's target exists — aim at the block's
+    // CURRENT ending's lane when present, else any lane (landOn falls back gracefully).
     const key = E.ENDING_KEYS[s.block.endingIdx];
+    const haveKey = s.lanes.some(l => l.target === key);
     // ~50%: even drops aim at a matching lane; odd drops go wrong on the lane with the FEWEST
     // mistakes (a human recovering student), so piles stay recoverable like real play.
-    if (drops % 2 === 0) landOn(s, key);
+    if (drops % 2 === 0) landOn(s, haveKey ? key : null);
     else {
       const cand = s.lanes.map((l, i) => ({ i, n: l.pile.length })).sort((a, b) => a.n - b.n)[0];
       const tgtKey = s.lanes[cand.i].target;
@@ -627,6 +646,80 @@ t("STEAL-2 §B: memory is never null-crash (createState without memory option)",
   landOnce(s, true);
   landOnce(s, false);
   assert(s.status === "running" || s.status === "over", "crash with null memory");
+});
+
+// ---------- MISHIMA-STEAL-3: near-miss wrong answers ----------
+// Deep copy so the shared `data` (and any mutation risk from earlier tests) can't leak in.
+const nmData = JSON.parse(JSON.stringify(data));
+
+t("STEAL-3 §A: pickNearMiss never returns the correct ending; matches the error model", () => {
+  // Stride-31 seeds: consecutive seeds give near-identical FIRST draws, and the picker
+  // consumes that first draw — a contiguous run collapses into one band.
+  const N = 1024;
+  for (const tk of E.ENDING_KEYS) {
+    const w = E.NEAR_MISS[tk];
+    const counts = { m: 0, f: 0, n: 0, pl: 0 };
+    for (let i = 0; i < N; i++) {
+      const seed = (400 + i * 31) >>> 0;
+      let st = seed;
+      const rng = () => { st = (st * 1664525 + 1013904223) >>> 0; return st / 4294967296; };
+      counts[E.pickNearMiss(rng, tk)]++;
+    }
+    assert(counts[tk] === 0, `target ${tk}: near-miss returned the CORRECT ending ${counts[tk]}/${N}`);
+    for (const k of E.ENDING_KEYS) {
+      if (k === tk) continue;
+      const share = counts[k] / N;
+      assert(Math.abs(share - w[k]) < 0.08, `target ${tk}: -${k} share ${share.toFixed(3)} vs table ${w[k]}`);
+    }
+  }
+});
+
+t("STEAL-3 §A: wrong answers concentrate on near-miss endings (feminine over-application)", () => {
+  // Alternate correct/wrong drops to keep the game alive; lockBlock rewrites every wrong
+  // landing to pickNearMiss of the LANDING lane's target, so each wrong answer carries a
+  // near-miss form of that verb — never the target's own ending (table excludes it).
+  const counts = { m: 0, f: 0, n: 0, pl: 0 };
+  let wrongs = 0, selfHits = 0;
+  for (let i = 0; i < 60; i++) {
+    const seed = (600 + i * 17) >>> 0;
+    const s = E.createState({ data: nmData, seed });
+    let correctNext = true;
+    let guard = 0;
+    while (s.status === "running" && guard++ < 60) {
+      const ev = landOn(s, correctNext ? E.ENDING_KEYS[s.lanes[s.block.lane].target] : null);
+      if (ev.ev === "answerWrong") {
+        wrongs++;
+        const landedKey = E.ENDING_KEYS[E.ENDINGS.indexOf(ev.ending)];   // event carries the form, counts ride the keys
+        counts[landedKey]++;
+        if (ev.ending === ev.correctEnding) selfHits++;
+      }
+      correctNext = !correctNext;
+      waitOutLearn(s);
+    }
+  }
+  assert(wrongs >= 250, `only ${wrongs} wrong answers sampled`);
+  assert(counts.f / wrongs > 0.27, `-ла share ${(counts.f / wrongs).toFixed(3)} too low — bias not applied`);
+  assert(counts.n / wrongs < 0.20, `-ло share ${(counts.n / wrongs).toFixed(3)} too high — bias not applied`);
+  assert(selfHits === 0, `${selfHits}/${wrongs} wrong answers landed the CORRECT form (near-miss of own target)`);
+});
+
+t("STEAL-3 §B: landed wrong block + review log carry the near-miss ending", () => {
+  const s = E.createState({ data, seed: 71 });
+  let ev = null;
+  let guard = 0;
+  while (!ev && guard++ < 200) {
+    const e2 = landOn(s, null);
+    if (e2.ev === "answerWrong") ev = e2;
+  }
+  assert(ev, "no wrong answer in 200 drops");
+  assert(typeof ev.ending === "string" && E.ENDINGS.includes(ev.ending), `event ending is not a real form: ${JSON.stringify(ev.ending)}`);
+  const lane = s.lanes[ev.lane];
+  const top = lane.pile[lane.pile.length - 1];
+  assert(top.wrong === ev.ending, `pile top ${top.wrong} != event ending ${ev.ending}`);
+  assert(top.correct !== top.wrong, "pile top wrong===correct (impossible)");
+  const lastReview = s.review[s.review.length - 1];
+  assert(lastReview.wrongEnding === ev.ending, `review log ${lastReview.wrongEnding} != event ${ev.ending}`);
+  assert(s.feedback.text.includes("You chose -" + ev.ending), "feedback 'You chose' disagrees with the landed ending");
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

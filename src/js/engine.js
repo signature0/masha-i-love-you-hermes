@@ -15,6 +15,7 @@
   var STREAK_ROW_CLEAR = 5;   // RULES-001 §3: every N in a row clears bottom mistake row + bonus
   var FREEZE_MAX = 1;       // MISHIMA-GAMIFY-1: one freeze charge per session; recharges at every milestone
   var ROW_CLEAR_BONUS = 3;
+  var NEAR_MISS_P = 0.5;     // MISHIMA-STEAL-3: chance a spawn's ending is redrawn as a near-miss (0 = old uniform)
   var ENDINGS = ["л", "ла", "ло", "ли"];
   var ENDING_KEYS = ["m", "f", "n", "pl"]; // index-aligned with ENDINGS
   var PRONOUNS = { m: "он", f: "она", n: "оно", pl: "они" };
@@ -54,6 +55,44 @@
   }
   function targetWeights(s) {
     return (s.data && s.data.target_weights) || TARGET_WEIGHT_DEFAULT;
+  }
+
+  // MISHIMA-STEAL-3 §A (near-miss wrong answers): documented error model of the four endings.
+  // A wrong drop is NOT a random ending — it is the form real learners produce:
+  //   -ла over-application (feminine-as-default) is the #1 error on every lane;
+  //   -ли bleeds in from plural subjects (они/мы/вы); -ло is the rare-case guess;
+  //   -л leaks from the citation-form default (читал) on feminine/neuter/plural lanes.
+  // Each row EXCLUDES the target's own ending — a near-miss of -л that lands -л would be
+  // a "wrong" answer wearing the correct form ("✗ он → -л. You chose -л."). Rows sum to 1.
+  // The biased pick keeps the uniform base draw, so the RNG stays the single source.
+  var NEAR_MISS = { m: { m: 0.00, f: 0.55, n: 0.15, pl: 0.30 },
+                    f: { m: 0.45, f: 0.00, n: 0.20, pl: 0.35 },
+                    n: { m: 0.35, f: 0.45, n: 0.00, pl: 0.20 },
+                    pl: { m: 0.35, f: 0.45, n: 0.20, pl: 0.00 } };
+  function pickNearMiss(rng, targetKey) {
+    var w = NEAR_MISS[targetKey] || NEAR_MISS.m;
+    var total = 0, i;
+    for (i = 0; i < ENDING_KEYS.length; i++) total += (w[ENDING_KEYS[i]] || 0);
+    if (total <= 0) return ENDING_KEYS[Math.floor(rng() * ENDING_KEYS.length)];
+    var r = rng() * total;
+    for (i = 0; i < ENDING_KEYS.length; i++) {
+      r -= (w[ENDING_KEYS[i]] || 0);
+      if (r <= 0) return ENDING_KEYS[i];
+    }
+    return ENDING_KEYS[ENDING_KEYS.length - 1];
+  }
+  // Bias one spawn draw: with probability p, redraw the next ending as a near-miss of
+  // the most likely lane target (the block's landing lane is player-chosen, so the lane
+  // mix is the honest reference). p=0 is the old uniform behavior; tests drive p=1.
+  function biasNextEnding(s, p) {
+    if (!(p > 0) || s.rng() >= p) return;
+    var counts = {}, best = "m", bestC = -1, i, k;
+    for (i = 0; i < s.lanes.length; i++) {
+      k = s.lanes[i].target;
+      counts[k] = (counts[k] || 0) + 1;
+      if (counts[k] > bestC) { bestC = counts[k]; best = k; }
+    }
+    s.nextEndingIdx = ENDING_KEYS.indexOf(pickNearMiss(s.rng, best));
   }
 
   // MISHIMA-STEAL-2 §A (spaced repetition): `base` is the LIFETIME memory map (persisted
@@ -145,6 +184,7 @@
   function spawnBlock(s) {
     s.block = { lane: Math.floor(s.lanes.length / 2), y: 0, endingIdx: s.nextEndingIdx };
     s.nextEndingIdx = Math.floor(s.rng() * ENDINGS.length);
+    biasNextEnding(s, NEAR_MISS_P);
   }
 
   // RULES-001 §7: named events on a queue AND pushed to subscribers synchronously.
@@ -198,6 +238,9 @@
     var pron = PRONOUNS[lane.target];
     var tk = ENDING_KEYS.indexOf(lane.target); if (tk < 0) tk = 0;
     var correctEnding = E_ENDINGS_BY_KEY[ENDING_KEYS[tk]];
+    // MISHIMA-STEAL-3 §B: the wrong ending the block would land with — near-miss biased by
+    // the lane target when the spawn carried the bias, else the block's own ending.
+    var nearMiss = pickNearMiss(s.rng, lane.target);
 
     if (key === lane.target) {
       var word = lane.verb.past_stem + ending;
@@ -250,6 +293,12 @@
       var newLevel = 1 + Math.floor(s.clears / SCORE_PER_LEVEL);
       if (newLevel > s.level) { s.level = newLevel; emit(s, "levelUp", { level: newLevel }); }
     } else {
+      // MISHIMA-STEAL-3 §B: near-miss bias — what the learner actually produced, not a
+      // random ending. The pile, review log, and feedback all use the biased ending.
+      // (key is now in the ENDING_KEYS string domain — ENDINGS is the index-aligned ARRAY,
+      //  so the string lookup goes through E_ENDINGS_BY_KEY.)
+      if (nearMiss !== key) { s.block.endingIdx = ENDING_KEYS.indexOf(nearMiss); key = nearMiss; }
+      var ending2 = E_ENDINGS_BY_KEY[key];
       // MISHIMA-GAMIFY-1 §A: the first wrong answer spends the freeze charge — the streak
       // SURVIVES (the mistake block still lands; only the number is protected). A second
       // wrong answer with the charge spent resets it. Duolingo freeze pattern: forgiveness
@@ -259,7 +308,7 @@
       else { s.streak = 0; emit(s, "streakFrozen", { streak: s.streak, froze: false }); }
       // RULES-001 §1: mistake block stores BOTH the wrong ending and the correct ending.
       var correctForm = lane.verb.forms[ENDING_KEYS[tk]];
-      lane.pile.push({ wrong: ending, correct: correctEnding });
+      lane.pile.push({ wrong: ending2, correct: correctEnding });
       var rstate = s.reviewState[lane.verb.infinitive] || (s.reviewState[lane.verb.infinitive] = { wrong: 0, correct: 0 });
       rstate.wrong += 1;
       // MISHIMA-STEAL-2 §B: lifetime map.
@@ -267,10 +316,11 @@
         var mbw = s.memory[lane.verb.infinitive] || (s.memory[lane.verb.infinitive] = { wrong: 0, correct: 0 });
         mbw.wrong += 1;
       }
-      s.review.push({ infinitive: lane.verb.infinitive, wrongEnding: ending, correct: correctForm });
+      s.review.push({ infinitive: lane.verb.infinitive, wrongEnding: ending2, correct: correctForm });
       // FIX-002 §2: single leading mark — "✗ он (he) → -л. You chose -ла"  (never both marks)
-      s.feedback = { text: "✗ " + pron + " (" + PRONOUNS_EN[lane.target] + ") → -" + correctEnding + ". You chose -" + ending + (froze ? "  ❄ серия заморожена" : ""), correct: false, at: s.time };
-      emit(s, "answerWrong", { lane: s.block.lane, verb: lane.verb.infinitive, ending: ending, correctEnding: correctEnding });
+      // MISHIMA-STEAL-3 §B: the "you chose" half is the near-miss form the block landed with.
+      s.feedback = { text: "✗ " + pron + " (" + PRONOUNS_EN[lane.target] + ") → -" + correctEnding + ". You chose -" + ending2 + (froze ? "  ❄ серия заморожена" : ""), correct: false, at: s.time };
+      emit(s, "answerWrong", { lane: s.block.lane, verb: lane.verb.infinitive, ending: ending2, correctEnding: correctEnding });
 
       if (lane.pile.length >= PILE_LIMIT) {
         s.status = "over";
@@ -340,6 +390,8 @@
     landingRow: landingRow, learning: learning,
     // MISHIMA-STEAL-2: spaced-repetition gap used for verb weighting (tests read it directly)
     srGap: srGap,
+    // MISHIMA-STEAL-3: near-miss error model (tests read the table + picker directly)
+    NEAR_MISS: NEAR_MISS, NEAR_MISS_P: NEAR_MISS_P, pickNearMiss: pickNearMiss,
     // RULES-001 §7: subscribe to the named event queue; returns an unsubscribe fn.
     onEvent: function (s, fn) { s._subs.push(fn); return function () { s._subs = s._subs.filter(function (f) { return f !== fn; }); }; }
   };
