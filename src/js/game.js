@@ -14,6 +14,13 @@
   var goStatsEl = document.getElementById("go-stats");
   var goReviewEl = document.getElementById("go-review");
   var goReviewListEl = document.getElementById("go-review-list");
+  // MISHIMA-STEAL-4 (list #3): lane fairness popover
+  var lanePopEl = document.getElementById("lane-pop");
+  var lanePopCardEl = document.getElementById("lane-pop-card");
+  var lanePopHeadEl = document.getElementById("lane-pop-head");
+  var lanePopWhyEl = document.getElementById("lane-pop-why");
+  var lanePopStatsEl = document.getElementById("lane-pop-stats");
+  var lanePopCloseEl = document.getElementById("lane-pop-close");
 
   var PRONOUNS_EN = { m: "he", f: "she", n: "it", pl: "they" };
   var state = null;
@@ -83,6 +90,85 @@
     if (lane.verb.meaning_en) add("gloss meaning-gloss", lane.verb.meaning_en);
     return div;
   }
+  // ---------- MISHIMA-STEAL-4 (list #3): lane fairness popover ----------
+  // Tap a lane card → why THIS verb is on your lane. Pure UI over existing state:
+  // stats come from reviewState (session) and memory (lifetime); the "why" line
+  // reads srGap — the exact weight the engine used to re-drill the mistake.
+  var lanePopIdx = -1;
+  function lanePopFor(i) {
+    if (!state || !state.lanes || !state.lanes[i]) return;
+    var lane = state.lanes[i];
+    var v = lane.verb;
+    var inf = v.infinitive;
+    // head: infinitive — meaning, gloss: pronoun + target ending forms
+    lanePopHeadEl.innerHTML = "";
+    var t = document.createElement("span");
+    t.textContent = inf + (v.meaning_en ? " — " + v.meaning_en : "");
+    lanePopHeadEl.appendChild(t);
+    var gl = document.createElement("span");
+    gl.className = "gloss";
+    gl.textContent = E.PRONOUNS[lane.target] + " → " + v.past_stem + "-" + E.ENDINGS[E.ENDING_KEYS.indexOf(lane.target)] + "  ·  " +
+      (PRONOUNS_EN[lane.target] || lane.target) + " · он -л / она -ла / оно -ло / они -ли";
+    lanePopHeadEl.appendChild(gl);
+    // why line: srGap > 0 means the engine is weighting this verb back in
+    var rs = (state.reviewState && state.reviewState[inf]) || null;
+    var mem = (state.memory && state.memory[inf]) || null;
+    var gap = E.srGap(state.memory, state.reviewState, inf);
+    lanePopWhyEl.innerHTML = "";
+    if (gap > 0) {
+      var tag = document.createElement("span");
+      tag.className = "why-tag";
+      tag.textContent = "возвращается";
+      var why = document.createElement("span");
+      why.textContent = "Ты ошибался(а) на этом глаголе — он чаще выпадает, пока не ответишь верно дважды.";
+      lanePopWhyEl.appendChild(tag);
+      lanePopWhyEl.appendChild(why);
+    } else {
+      var why2 = document.createElement("span");
+      why2.textContent = "Свежий выбор — глагол выпал честно, без перекоса.";
+      lanePopWhyEl.appendChild(why2);
+    }
+    // stats chips
+    lanePopStatsEl.innerHTML = "";
+    function chip(cls, label, val) {
+      var c = document.createElement("span");
+      c.className = "lps-chip" + (cls ? " " + cls : "");
+      c.innerHTML = label + " <b>" + val + "</b>";
+      lanePopStatsEl.appendChild(c);
+    }
+    if (rs) chip("bad", "заезд ✗", rs.wrong);
+    if (rs && rs.correct) chip("good", "заезд ✓", rs.correct);
+    if (mem) chip(null, "всего ✗", mem.wrong + (mem.correct ? " / ✓" + mem.correct : ""));
+    if (!rs && !mem) chip(null, "история", "чисто");
+    if (lane.pile && lane.pile.length) chip("bad", "стопка", lane.pile.length);
+  }
+  function lanePopOpen(i) {
+    lanePopIdx = i;
+    lanePopFor(i);
+    lanePopEl.hidden = false;
+  }
+  function lanePopClose() {
+    if (lanePopEl.hidden) return;
+    lanePopEl.hidden = true;
+    lanePopIdx = -1;
+  }
+  lanePopEl.addEventListener("click", function (e) {
+    if (e.target === lanePopEl || e.target === lanePopCloseEl) lanePopClose();
+  });
+  lanePopCloseEl.addEventListener("click", lanePopClose);
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && !lanePopEl.hidden) lanePopClose();
+  });
+  // tap on a lane card opens the popover (delegated — cards are rebuilt on verb change)
+  lanesEl.addEventListener("click", function (e) {
+    var d = e.target.closest ? e.target.closest(".lane") : null;
+    if (!d) return;
+    var i = laneEls.indexOf(d);
+    if (i < 0) return;
+    if (lanePopIdx === i && !lanePopEl.hidden) lanePopClose();
+    else lanePopOpen(i);
+  });
+
   // MISHIMA-FIX-2 §3: while a correct answer is on the feedback bar, the lane card it belongs
   // to shows the FULL formed word (SPEC-001:51 "forms the full word visibly") instead of the
   // stem+gap; it reverts to stem+___ when the next block spawns.
@@ -423,6 +509,7 @@
       }
       if (e.ev === "freezeRecharged") haptic(12);
       if (e.ev === "gameOver") {
+        lanePopClose();   // MISHIMA-STEAL-4: the lane it described may be gone
         finalScoreEl.textContent = "СЧЁТ: " + state.score;
         syncGoStats();
         syncGoReview();
@@ -446,6 +533,8 @@
     // MISHIMA-FIX-2 §3: the formed word lives exactly as long as the block that answered —
     // when spawnBlock replaces state.block, the window is over and the card reverts.
     if (formedLane >= 0 && formedBlock && state.block !== formedBlock) clearFormedWord();
+    // MISHIMA-STEAL-4: stats change while the popover is open — refresh in place.
+    if (!lanePopEl.hidden && lanePopIdx >= 0) lanePopFor(lanePopIdx);
   }
 
   // ---------- main loop: rAF -> engine.update, fixed timestep inside ----------
@@ -475,6 +564,7 @@
     E.update(state, { restart: true }, 0);
     if (state.bestStreak < bestBefore) state.bestStreak = bestBefore;   // MISHIMA-GAMIFY-1 §B: best survives restart
     gameoverEl.hidden = true; setPauseLabel(false); syncReview(); lastFeedbackText = ""; feedbackShownAt = 0;
+    if (!lanePopEl.hidden) lanePopClose();   // MISHIMA-STEAL-4
   }
 
   // keydown = discrete edge input (engine treats one object as one action)

@@ -597,3 +597,79 @@ button { font-family: var(--body); }
 @media (prefers-reduced-motion: reduce) {
   .freeze-pill.frzpop { animation: none; }
 }
+
+/* ---------- MISHIMA-STEAL-4 (list #3): lane fairness popover ----------
+   Tap a lane card → why THIS verb is on your lane: session + lifetime stats
+   and the spaced-repetition explanation when a mistake is being re-drilled. */
+#lane-pop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(10, 10, 12, 0.55);
+  -webkit-tap-highlight-color: transparent;
+}
+#lane-pop[hidden] { display: none; }
+#lane-pop-card {
+  position: relative;
+  width: min(420px, calc(100vw - 24px));
+  margin-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  background: var(--bg-2);
+  border-radius: 16px;
+  padding: 18px 16px 14px;
+  box-shadow: var(--shadow-pop);
+  animation: popin 0.28s var(--ease-spring);
+}
+@keyframes popin { from { opacity: 0; transform: translateY(14px) scale(0.97); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { #lane-pop-card { animation: none; } }
+#lane-pop-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background: var(--bg-3);
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+#lane-pop-head {
+  font-family: var(--display);
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--cream);
+  letter-spacing: 0.02em;
+  padding-right: 34px;
+}
+#lane-pop-head .gloss { display: block; font-family: var(--body); font-size: 11.5px; font-weight: 500; color: var(--muted); letter-spacing: 0.04em; margin-top: 2px; }
+#lane-pop-why { font-size: 12.5px; line-height: 1.5; color: var(--cream); margin-top: 8px; }
+#lane-pop-why .why-tag {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-on-red);
+  background: var(--red);
+  border-radius: 5px;
+  padding: 2px 6px;
+  margin-right: 6px;
+  vertical-align: 1px;
+}
+#lane-pop-stats { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.lps-chip {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--bg-3);
+  color: var(--muted);
+}
+.lps-chip b { color: var(--cream); font-variant-numeric: tabular-nums; }
+.lps-chip.bad b { color: var(--danger); }
+.lps-chip.good b { color: var(--ok); }

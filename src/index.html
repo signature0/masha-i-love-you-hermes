@@ -84,6 +84,16 @@
 
   <section id="lanes" aria-label="дорожки"></section>
 
+  <!-- MISHIMA-STEAL-4 (list #3): lane fairness popover — tap a lane card to see WHY this verb -->
+  <div id="lane-pop" hidden role="dialog" aria-label="об этом глаголе">
+    <div id="lane-pop-card">
+      <button id="lane-pop-close" type="button" aria-label="закрыть">✕</button>
+      <p id="lane-pop-head"></p>
+      <p id="lane-pop-why"></p>
+      <div id="lane-pop-stats"></div>
+    </div>
+  </div>
+
   <section id="controls">
     <button data-act="left" aria-label="move left">◀</button>
     <button data-act="rotate" aria-label="rotate ending">⟳</button>
