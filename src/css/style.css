@@ -140,10 +140,13 @@ button { font-family: var(--body); }
   #lanes { order: 3; }
   #controls { order: 4; }
   #poster-head h1 { font-size: clamp(22px, 6.5vw, 30px); margin-bottom: 4px; }
-  #stage-wrap { flex: 0 1 auto; min-height: 0; margin-top: 8px; display: flex; flex-direction: column; overflow: hidden; }
+  #stage-wrap { flex: 1 1 auto; min-height: 0; margin-top: 8px; display: flex; flex-direction: column; overflow: hidden; }
   #frame > #feedback-bar { order: 2; }
   #stage-wrap #feedback-bar { order: 0; flex: 0 0 auto; }
-  #stage { height: min(44vh, calc(100dvh - 430px)); width: 100%; }
+  /* MISHIMA-MOBILE-STAGE: the canvas fills whatever vertical room is left instead of a
+     fixed 44vh / 100dvh-430px guess. poster-head + HUD are compacted below, the stage
+     flex-grows, and the play area stops being clipped by its own overflow:hidden wrap. */
+  #stage { flex: 1 1 auto; height: auto; min-height: 0; width: 100%; }
   .panel { display: none; }   /* mobile base; #panel-b re-enabled as tips drawer below */
 }
 
@@ -225,6 +228,33 @@ button { font-family: var(--body); }
 /* ---------- mobile tips drawer ---------- */
 @media (max-width: 899px) {
   #poster-head .subtitle { margin: 5px 0 6px; font-size: 12px; letter-spacing: 0.08em; }
+  /* MISHIMA-MOBILE-STAGE: reclaim vertical space for the canvas. The big ПАДЕЖ wordmark
+     is decorative on a phone — shrink it to a compact badge, tighten the subtitle, and
+     let the HUD hug the top. Saves ~150px that now goes to the play area. */
+  #poster-head h1 {
+    font-size: clamp(18px, 5vw, 24px);
+    letter-spacing: 0.06em;
+    border-bottom-width: 2px;
+    padding-bottom: 2px;
+    margin-bottom: 2px;
+    transform: skew(-8deg);
+    transform-origin: left bottom;
+  }
+  #poster-head .subtitle { margin: 2px 0 5px; font-size: 10px; letter-spacing: 0.1em; }
+  /* MISHIMA-MOBILE-STAGE: the HUD wraps into two tile rows on a phone, costing ~90px.
+     Make it a single horizontally-scrollable row so every stat stays reachable but only
+     one row tall. Scroll-snap keeps tiles from sitting half-cut. */
+  #hud {
+    gap: 5px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+    padding-bottom: 2px;
+  }
+  #hud::-webkit-scrollbar { display: none; }
+  #hud > * { flex: 0 0 auto; scroll-snap-align: start; }
   #hud { gap: 5px; }
   #hud span, #hud button { padding: 5px 8px; font-size: 11px; border-radius: 7px; }
   #panel-b { display: block; border: none; background: transparent; padding: 0; margin: 6px 0 0; order: 3; overflow-y: auto; min-height: 0; }
