@@ -1,6 +1,6 @@
 // Hypothesis: syncLaneCards() rebuilds a card when verb|target changes, but the
 // player reads the OLD card while the block aims at the NEW target -> correct drops feel wrong.
-import { chromium } from "/home/mazen/node_modules/playwright/index.mjs";
+import { chromium } from "playwright";
 const browser = await chromium.launch({ executablePath: process.env.PW_EXE });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 await page.goto("http://127.0.0.1:8127/src/index.html?nc=" + Date.now());

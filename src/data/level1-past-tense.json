@@ -66,12 +66,6 @@
     },
     "note": "MORPH-1: Level 1's four stem vowels all take the -л/-ла/-ло/-ли endings. The engine reads this block when present; without it the hardcoded table is the fallback. A future level (e.g. -ал vs -ял families, or present tense) declares its own families here."
   },
-  "explanations": {
-    "m": "он → masculine → -л",
-    "f": "она → feminine → -ла",
-    "n": "оно → neuter → -ло",
-    "pl": "они / мы / вы → plural → -ли"
-  },
   "review_status": "VERIFIED-AGAINST-RU-WIKTIONARY-2026-11-29",
   "verbs": [
     {

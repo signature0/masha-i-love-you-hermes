@@ -1,6 +1,6 @@
 // Real playthrough: the bot reads lane targets + block ending from engine state
 // and answers CORRECTLY (rotate to match), sometimes deliberately wrong.
-import { chromium } from "/home/mazen/node_modules/playwright/index.mjs";
+import { chromium } from "playwright";
 const browser = await chromium.launch({ executablePath: process.env.PW_EXE });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 const errors = [];

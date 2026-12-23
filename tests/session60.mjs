@@ -1,5 +1,5 @@
 // ENGINE-001 §6: 60-second real-time browser play session with frame captures.
-import { chromium } from "/home/mazen/node_modules/playwright/index.mjs";
+import { chromium } from "playwright";
 import { mkdirSync } from "node:fs";
 
 const OUT = "qa/evidence/session60";

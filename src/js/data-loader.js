@@ -28,7 +28,17 @@
       })
       .then(function (data) {
         var errors = validate(data);
-        if (errors.length) console.warn("Data validation warnings:", errors);
+        if (errors.length) {
+          // PI-FIX-7: refuse to boot on bad data instead of playing silently.
+          console.error("Data validation failed — refusing to boot:", errors);
+          var banner = document.createElement("div");
+          banner.id = "data-error";
+          banner.setAttribute("role", "alert");
+          banner.textContent = "Ошибка данных уровня — игра не запущена.";
+          banner.style.cssText = "position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:99;background:#C1121F;color:#fdf6ea;padding:12px 20px;border-radius:10px;font-weight:700;";
+          document.body.appendChild(banner);
+          return;
+        }
         cb(data);
       });
   }
