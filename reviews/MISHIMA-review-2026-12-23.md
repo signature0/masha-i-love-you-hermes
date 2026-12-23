@@ -117,3 +117,86 @@ Also cleaned: stray `src/engine.js` + `src/style.css` (accidental top-level copi
 Re-verified after all edits: validator 30/0, engine-test **31/31**, probe desktop+mobile clean (favicon 404 only).
 
 Debugging note worth keeping: the 480px lock survived even `height: 500px !important` inline — the culprit was `max-height`, found by walking the computed style chain (`maxH: 480px`) and then enumerating every max-height rule in the sheet. Lesson: when a replaced-element clone *also* ignores height, check max-height before cascading rules.
+
+---
+
+# ADDENDUM — Russian Learner Review + Live Playthrough (Mishima, 2026-12-23)
+
+Scope: play the game as a Russian learner; audit all 30 verbs morphologically;
+drive real browser sessions (correct answers, wrong answers, streak, game over);
+check UI language vs SPEC-001.
+
+## A. Language audit (all 30 verbs, hand-checked)
+
+- All 30 verbs: `past_stem + ENDING` consistent for m/f/n/pl in all 120 forms. 0 mismatches.
+- `смотреть → посмотре-` is the only irregular-looking stem (suppletive-adjacent:
+  смотреть/увидеть); fine as data, worth a learner note someday.
+- `жить → жи-` (жи/ши rule: no и after ж) — correct, but the shortest stem in the set.
+- `ехать → еха-` is the ONLY motion verb. Semantics note: motion verbs agree by
+  GENDER of the actor in past tense ("он еха́л / она́ еха́ла"), which coincides with the
+  number-based targets here — so it plays correctly, but a learner who knows the
+  gender rule will briefly wonder why "они еха́ли" is framed as number. Not a bug.
+- Neuter `-ло` targets: with 4 uniform targets, ~25% of blocks are "it → -ло",
+  but neuter subjects are rare in real speech (only "ему стало…"-type constructions).
+  Pedagogically the rarest form gets equal weight. Minor tuning note for Level 2+.
+- `звать` means "to call, to invite" in the data — accurate for звать (by name) but
+  a learner may first know позвони́ть (to call by phone). Gloss is acceptable.
+- Duplicate verbs CAN share the screen: observed танцевать×2 and готовить×2 in one
+  START snapshot. Cause: `weightedVerb` draws each lane independently; `pickVerbOnLanes`
+  (used for replenishment) excludes lane verbs, but the INITIAL fill does not.
+  Reads as a duplicate to a learner; also doubles the chance two lanes differ only
+  in target, which is actually good pedagogy (same verb, two genders). Verdict:
+  keep for replenishment, consider excluding in initial fill.
+
+## B. Live playthrough (Playwright, chromium-1259, 1440×900)
+
+- Engine-driven run: 25/25 correct answers, score 40 (= 25 clears + 5 streak-row
+  bonuses ×3) — scoring and streak math verified live.
+- Keyboard run: deliberate wrong drops → feedback "✗ она (she) → -ла. You chose -ли",
+  mistake blocks render on the lane with `-ло → -ла` correction labels, pile meter
+  ticks to 6/6, game over fires.
+- Game over: reached at pile 6/6; overlay "ИГРА ОКОНЧЕНА / СЧЁТ: 10 / ЗАНОВО"
+  renders below the board; screenshot tests/play-gameover.png.
+- Learn pause: movement/rotate BUFFER during pause (RULES-001 §4, engine.js applyInput)
+  and apply after — verified by code read; the bot's earlier ~50% miss rate on
+  deliberate correct drops was the bot racing the buffer, not an input bug
+  (engine-driven run scored 25/25 with the same logic).
+- Card staleness at lock: 18/25 `cardAtLock` DOM readings differed from the engine's
+  current lane target — but the reading happens inside the onEvent callback, BEFORE
+  the next rAF calls syncLaneCards(). One-frame instrumentation artifact; the player
+  sees the synced card next frame. NOT player-visible. (Recorded so nobody chases it.)
+- Lane cards show: pronoun (RU+EN) / stem+___ / English gloss. Clean.
+
+## C. Spec gap found — "full word visibly" (SPEC-001:31, :51)
+
+- SPEC-001 GAMEPLAY: "Correct ending on correct stem: **full word forms (e.g. читала)**…"
+- TEST PASS #1: "Correct placement clears block and **forms the full word visibly**."
+- Reality: engine.js:154 builds `var word = lane.verb.past_stem + ending` ("читала")
+  and emits it in the `answerCorrect` event payload — but game.js never reads `e.word`.
+  Feedback shows only `✓ она (she) → -ла`. The full word is computed, emitted, dropped.
+- Impact: the single most pedagogical moment in the game (the word FORMS on screen)
+  is exactly the moment it isn't shown. This is the most defensible Level-1 gap found.
+- Minimal fix: on `answerCorrect`, feedback text → `"✓ читала — она (she) → -ла"` or
+  show the formed word briefly on the lane card. ~5 lines in game.js.
+
+## D. UI language check
+
+- Header "ПАДЕЖ / Прошедшее время", all HUD labels bilingual (УРОВЕНЬ/LEVEL, СЧЁТ/SCORE,
+  СЕРИЯ/STREAK, САМАЯ ВЫСОКАЯ/TALLEST STACK). Correct Russian, correct glosses.
+- Game over: "ИГРА ОКОНЧЕНА", restart "ЗАНОВО" — correct.
+- Feedback bar: "Игра окончена — счёт 10" — correct.
+- Шпаргалка (cheat sheet) panel present, collapsed. Not opened in this pass (minor:
+  untested UI surface — QA-REPORT verified it earlier).
+
+## E. Verdict (learner's-eye)
+
+The game teaches the right thing: stem + ending with pronoun framing, mistakes get a
+second chance via recovery blocks, review weighting de-prioritizes learned verbs.
+Gaps, ranked:
+1. **Full word never shown** (C) — spec says it should; 5-line fix. RECOMMEND FIX NOW.
+2. Duplicate verbs in initial lanes (A) — cosmetic; consider excluding in initial fill.
+3. Neuter -ло over-weighted for real speech (A) — Level 2 tuning note.
+4. No native-speaker gloss pass on `звать`/`ехать` semantics (A) — note for Level 2.
+
+Playtest evidence: tests/playtest.mjs, tests/desync.mjs, /tmp/gameover3.mjs pattern,
+tests/play-gameover.png, tests/play-correct-full.png.
