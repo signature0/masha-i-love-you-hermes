@@ -220,6 +220,7 @@ button { font-family: var(--body); }
 
 /* MISHIMA-UX: drawer handle is mobile-only (base rule must precede the media query) */
 #tips-toggle { display: none; }
+#info-toggle { display: none; }
 
 /* ---------- mobile tips drawer ---------- */
 @media (max-width: 899px) {
@@ -228,6 +229,55 @@ button { font-family: var(--body); }
   #hud span, #hud button { padding: 5px 8px; font-size: 11px; border-radius: 7px; }
   #panel-b { display: block; border: none; background: transparent; padding: 0; margin: 6px 0 0; order: 3; overflow-y: auto; min-height: 0; }
   #panel-b .tips-title { display: none; }
+  /* MISHIMA-PLAYTEST-FIX: panel-a becomes a mobile info drawer (next ending, review,
+     verb of the day, difficulty). The frame is a one-screen flex column with
+     overflow:hidden, so inline expansion would push content under the controls bar —
+     the open drawer is therefore a fixed overlay sheet anchored above the controls,
+     same pattern as the lane popover. Collapsed to its toggle until opened. */
+  #panel-a { display: block; order: 2; margin: 0; min-height: 0; }
+  #panel-a > *:not(#info-toggle) { display: none; }
+  #panel-a.info-open {
+    position: fixed;
+    left: 0; right: 0; bottom: 0;
+    z-index: 35;
+    margin: 0;
+    max-height: 62dvh;
+    overflow-y: auto;
+    background: var(--bg-2);
+    border-top: 1px solid var(--line);
+    border-radius: 16px 16px 0 0;
+    padding: 10px 14px max(14px, env(safe-area-inset-bottom, 0px));
+    box-shadow: var(--shadow-pop);
+    animation: popin 0.24s var(--ease-spring);
+  }
+  #panel-a.info-open > #info-toggle {
+    position: sticky; top: 0; z-index: 1;
+    background: var(--bg-2);
+    margin: -2px -6px 8px;
+    padding: 8px 12px;
+  }
+  #panel-a.info-open > *:not(#info-toggle) { display: block; }
+  #panel-a.info-open > #next-block { display: inline-flex; }
+  #panel-a.info-open > #votd:not([hidden]) { display: block; }
+  #panel-a.info-open > #review:not([hidden]) { display: block; }
+  #panel-a.info-open > #diff-panel:not([hidden]) { display: block; }
+  #info-toggle {
+    display: block;
+    width: 100%;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    background: var(--bg-2);
+    color: var(--muted);
+    border: none;
+    border-radius: 10px;
+    padding: 9px 12px;
+    cursor: pointer;
+    text-align: left;
+    transition: background var(--t-fast) var(--ease-out), transform var(--t-fast) var(--ease-spring);
+    -webkit-tap-highlight-color: transparent;
+  }
+  #info-toggle:active { transform: scale(0.98); }
   #panel-b .tip {
     display: flex; gap: 8px; align-items: flex-start;
     border-left: 3px solid var(--red); background: var(--bg-2);

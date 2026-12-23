@@ -826,6 +826,16 @@
 
   // MISHIMA-DESIGN: mobile tips drawer — panel-b is a hidden side column on phones,
   // so tips collapse into a strip; the button expands the full list.
+  // MISHIMA-PLAYTEST-FIX: mobile info drawer — panel-a (next ending, review, verb of the
+  // day, difficulty panel) is a hidden side column on phones, same treatment as panel-b.
+  var infoBtn = document.getElementById("info-toggle");
+  if (infoBtn) infoBtn.addEventListener("click", function () {
+    var panelA = document.getElementById("panel-a");
+    var open = panelA.classList.toggle("info-open");
+    infoBtn.setAttribute("aria-expanded", String(open));
+    infoBtn.textContent = open ? "ИНФО ▾" : "ИНФО ▸";
+  });
+
   var tipsBtn = document.getElementById("tips-toggle");
   if (tipsBtn) tipsBtn.addEventListener("click", function () {
     var panelB = document.getElementById("panel-b");
