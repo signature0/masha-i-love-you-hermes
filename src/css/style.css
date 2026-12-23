@@ -4,6 +4,10 @@
   --cream: #f4ecdc;
   --ink-on-cream: #17130c;
   --ink-on-red: #fdf6ea;
+  /* MISHIMA-DESIGN: game-feel tokens — bevel language + feedback reactions */
+  --bevel-hi: rgba(253, 246, 234, 0.45);
+  --bevel-lo: rgba(23, 19, 12, 0.5);
+  --panel-bg: #202020;
 }
 
 * { box-sizing: border-box; margin: 0; }
@@ -15,6 +19,12 @@ body {
   min-height: 100dvh;
   display: flex;
   justify-content: center;
+}
+
+/* MISHIMA-DESIGN: HUD numbers are the game's heartbeat — tabular, big, no jitter */
+#score, #streak, #pile-max {
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
 }
 
 #frame {
@@ -72,6 +82,8 @@ body {
   background: var(--red);
   color: var(--ink-on-red);
   padding: 6px 10px;
+  /* MISHIMA-DESIGN: beveled chips — light top-left, dark bottom-right */
+  box-shadow: inset 2px 2px 0 var(--bevel-hi), inset -2px -2px 0 var(--bevel-lo);
 }
 
 #hud button { border: none; cursor: pointer; }
@@ -93,6 +105,43 @@ body {
   #poster-head .subtitle { margin: 6px 0 6px; font-size: 13px; letter-spacing: 0.08em; }
   #hud { gap: 4px; }
   #hud span, #hud button { padding: 4px 7px; font-size: 12px; }
+  /* MISHIMA-DESIGN: mobile tips drawer — the side panel is hidden on phones,
+     so tips move into a collapsible strip between feedback and lane cards.
+     NOTE: .panel is display:none on mobile, so tips styling must NOT depend on it —
+     the selectors below re-apply the card look directly. */
+  #panel-b { display: block; border: none; background: transparent; padding: 0; margin: 6px 0 0; order: 3; }
+  #panel-b .tips-title { display: none; }
+  #panel-b .tip {
+    display: flex; gap: 8px; align-items: flex-start;
+    border-left: 3px solid var(--red); background: #1c1c1c;
+    padding: 6px 8px; margin-bottom: 5px; font-size: 12px; line-height: 1.4;
+  }
+  #panel-b .tip .tip-n {
+    flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+    width: 18px; height: 18px; background: var(--red); color: var(--ink-on-red);
+    font-size: 11px; font-weight: 700; margin-top: 1px;
+  }
+  #panel-b .tip .tip-ru { display: block; color: var(--cream); }
+  #panel-b .tip .tip-en { display: block; font-size: 10.5px; color: #9a917e; }
+  #tips-toggle {
+    display: block;
+    width: 100%;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    background: #242424;
+    color: var(--cream);
+    border: 2px solid var(--red);
+    padding: 7px 10px;
+    cursor: pointer;
+    text-align: left;
+  }
+  #panel-b .tip:nth-child(n+4) { display: none; }   /* show 3 tips, rest behind the toggle */
+  #panel-b.tips-open .tip:nth-child(n+4) { display: flex; }
+  #cheat-toggle { display: none; }
+  /* MISHIMA-DESIGN: inline cheat sheet on mobile — beats the base `#cheatsheet{display:none}`
+     via the attribute selector (same specificity, later in cascade). */
+  #cheatsheet:not([hidden]) { display: block; margin-top: 6px; }
 }
 
 .panel {
@@ -129,6 +178,8 @@ body {
   border: 3px solid var(--red);
   display: block;
   touch-action: none;
+  /* MISHIMA-DESIGN: the board is a recessed well, not a page rectangle */
+  box-shadow: inset 0 4px 14px rgba(23, 19, 12, 0.28), 0 0 0 1px rgba(23, 19, 12, 0.4);
 }
 
 #feedback-bar {
@@ -146,6 +197,23 @@ body {
   display: flex;
   align-items: center;
   overflow: hidden;
+  /* MISHIMA-DESIGN: the bar is a game event surface — reacts to ✓/✗ */
+  box-shadow: inset 2px 2px 0 var(--bevel-hi), inset -2px -2px 0 var(--bevel-lo);
+  transition: background 0.25s ease;
+}
+#feedback-bar.correct { background: #1d7a3f; }
+#feedback-bar.fbpop { animation: fbpop 0.3s ease-out; }
+#feedback-bar.fbshake { animation: fbshake 0.35s linear; }
+@keyframes fbpop { from { transform: scale(0.96); } to { transform: scale(1); } }
+@keyframes fbshake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(3px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #feedback-bar.fbpop, #feedback-bar.fbshake { animation: none; }
 }
 
 #explain { display: none; }   /* UIUX-002 §6: one bar only — the feedback bar */
@@ -165,6 +233,28 @@ body {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  position: relative;
+  box-shadow: inset 1px 1px 0 var(--bevel-hi), inset -1px -1px 0 rgba(23, 19, 12, 0.18);
+  transition: background 0.3s ease;
+}
+/* MISHIMA-DESIGN: danger — the player can SEE which lane is dying, not just the HUD number */
+.lane.danger { background: #e8c9a8; border-left-color: #8a2be2; }
+.lane.danger .lane-pile { display: inline-flex; }
+.lane-pile {
+  display: none;
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  background: var(--red);
+  color: var(--ink-on-red);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .lane .pronoun { font-size: 18px; font-weight: 700; text-transform: none; }   /* UIUX-002 §10 */
@@ -205,9 +295,20 @@ body {
   padding: 12px 0;
   cursor: pointer;
   transform: skew(-8deg);
+  /* MISHIMA-DESIGN: physical buttons — bevel + press-down */
+  box-shadow: inset 2px 2px 0 var(--bevel-hi), inset -2px -2px 0 var(--bevel-lo), 0 3px 0 rgba(23, 19, 12, 0.6);
+  transition: transform 0.06s ease, box-shadow 0.06s ease;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
-#controls button:active { background: var(--cream); color: var(--red); }
+#controls button:active {
+  background: var(--cream);
+  color: var(--red);
+  transform: skew(-8deg) translateY(2px);
+  box-shadow: inset 2px 2px 0 var(--bevel-lo), inset -2px -2px 0 var(--bevel-hi), 0 1px 0 rgba(23, 19, 12, 0.6);
+}
 
 #gameover {
   margin-top: 16px;

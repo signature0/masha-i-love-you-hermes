@@ -347,4 +347,63 @@ langlibra top-100; lingosub top-1500. Verdict: **29/30 clear the everyday bar.**
 - Favicon 404 — fold into design pass.
 - Irregular past-tense verbs (шёл/ела/знал…) — natural Level 2 content; frequency evidence
   collected above.
-- Gates 7/8 still awaiting PO sign-off (unchanged).
+- Gates 7/8 still awaiting PO sign-off (unchanged).---
+
+## Addendum 4 — MISHIMA-DESIGN: game feel + mobile-first (2026-12-23)
+
+**Scope** (from [m:2470] "better design, but first perfect the game engine" + [m:387] screenshot
+review + [m:395] "playable from mobile too"): the design pass, taken AFTER the engine was
+settled (34/34). Constraint: mobile playability first-class.
+
+### Direction
+
+The game was a *poster wearing a game's clothes* — constructivist palette and title were strong,
+everything else read as a styled document (system font, flat panels, beige board void, text-wall
+tips). The pass builds game feel INTO the poster identity rather than replacing it: bevel
+language, recessed board, reactive feedback, physical controls — all on the existing
+red/black/cream scheme, no new dependencies, engine untouched.
+
+### Changes
+
+**CSS (`style.css`, `verbs.css`):**
+- Tokens: `--bevel-hi/--bevel-lo/--panel-bg`; tabular numerals on score/streak/pile-max.
+- HUD chips, feedback bar, lane cards, controls: inset bevels (light top-left, dark bottom-right).
+- Board well: inset shadow on `#stage` + canvas-side alternating lane tint + edge shading.
+- Feedback bar reacts: `.correct` → green (#1d7a3f), `.fbpop`/`.fbshake` keyframes,
+  `prefers-reduced-motion` respected.
+- Lane cards: `.danger` tint (pile ≥ 4) + `.lane-pile` counter chip — the player SEES which
+  lane is dying instead of only the HUD number.
+- Controls: bevel + `:active` press-down (translateY + shadow shrink), `touch-action: manipulation`.
+- Tips cards: number chips (`.tip-n`), compact two-line layout.
+- **Mobile:** `.panel { display:none }` no longer hides tips — `#panel-b` becomes a drawer
+  (`order: 3`) with a `СОВЕТЫ ▸` toggle button above the tips; 3 tips visible, rest behind the
+  toggle; opening tips also reveals the inline cheat sheet (mobile has no cheat-toggle).
+  Mobile tip styling is re-declared directly (not dependent on the hidden `.panel`).
+- Verbs page: dark body + cream rule cards + dark table rows — same language as the game.
+
+**JS (`game.js`):**
+- Canvas `block()`: drop shadow + 4-side bevel (light top/left, dark bottom/right).
+- Board: alternating lane tint + recessed edge shading.
+- `consumeEvents`: feedback bar gets `fbpop`/`fbshake` on ✓/✗ (animation restarted via
+  `void offsetWidth`).
+- `syncHud`: per-lane pile counter chip + `.danger` toggle.
+- `#tips-toggle` wiring (drawer + inline cheat sheet reveal).
+
+**HTML (`index.html`):** 7 tip number chips; `#tips-toggle` button (moved above the tips so it
+reads as the drawer handle).
+
+### Verification
+
+- `node tests/engine-test.mjs` → 34/34 (engine untouched; game.js `node --check` clean).
+- Live (Playwright chromium-1259): desktop 1440×900 — green correct feedback, beveled blocks,
+  tip chips, СОВЕТЫ/ШПАРГАЛКА buttons; mobile 390×844 — tips drawer opens (7 cards styled),
+  inline cheatsheet visible, control taps work, zero JS errors (favicon 404 only).
+- Screenshots: `tests/design-desktop.png`, `design-mobile-closed.png`, `design-mobile-tips.png`,
+  `design-verbs.png`.
+
+### Still open (design backlog)
+
+- Custom display typeface (self-hosted woff2) — the biggest remaining document-tell.
+- Favicon (fold into typeface pass or a 1-line `<link>`).
+- Landing squash animation on block impact (needs a canvas-side landing-frame hook).
+- Streak milestone burst (5/10) — needs a new engine event or a game-side streak watch.

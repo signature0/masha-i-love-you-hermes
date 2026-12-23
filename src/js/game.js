@@ -112,13 +112,37 @@
     var s = state, W = canvas.width, H = canvas.height, cw = W / s.lanes.length,
         ch = H / (E.PILE_LIMIT + 2);
     ctx.fillStyle = "#f4ecdc"; ctx.fillRect(0, 0, W, H);
+    // MISHIMA-DESIGN: alternating lane tint — the board reads as lanes, not a page.
+    for (var li = 0; li < s.lanes.length; li += 2) {
+      ctx.fillStyle = "rgba(23,19,12,0.045)";
+      ctx.fillRect(li * cw, 0, cw, H);
+    }
     // CLEANUP-001 §3: faint lane dividers only — no horizontal grid lines.
     ctx.strokeStyle = "rgba(26,26,26,0.18)"; ctx.lineWidth = Math.max(1, Math.round(2 * (window.devicePixelRatio || 1)));
     for (var i = 1; i < s.lanes.length; i++) { ctx.beginPath(); ctx.moveTo(i * cw, 0); ctx.lineTo(i * cw, H); ctx.stroke(); }
+    // MISHIMA-DESIGN: recessed-well edge shading (top + sides)
+    ctx.fillStyle = "rgba(23,19,12,0.14)";
+    ctx.fillRect(0, 0, W, Math.max(2, Math.round(3 * (window.devicePixelRatio || 1))));
+    ctx.fillRect(0, 0, Math.max(2, Math.round(3 * (window.devicePixelRatio || 1))), H);
+    ctx.fillRect(W - Math.max(2, Math.round(3 * (window.devicePixelRatio || 1))), 0, Math.max(2, Math.round(3 * (window.devicePixelRatio || 1))), H);
     // CLEANUP-001 §2: blocks are squares sized to the lane width — never stretched bars.
+    // MISHIMA-DESIGN: beveled pieces — light top/left, dark bottom/right, soft drop shadow.
     function block(x, y, text, color) {
       var fs = Math.min(cw * 0.26, ch * 0.42);
-      ctx.fillStyle = color; ctx.fillRect(x + 3, y + 3, cw - 6, ch - 6);
+      var bx = x + 3, by = y + 3, bw = cw - 6, bh = ch - 6;
+      // drop shadow
+      ctx.fillStyle = "rgba(23,19,12,0.30)";
+      ctx.fillRect(bx + 3, by + 3, bw, bh);
+      // body
+      ctx.fillStyle = color; ctx.fillRect(bx, by, bw, bh);
+      // bevel: light top+left, dark bottom+right
+      var bev = Math.max(2, Math.round(3 * (window.devicePixelRatio || 1)));
+      ctx.fillStyle = "rgba(253,246,234,0.40)";
+      ctx.fillRect(bx, by, bw, bev);
+      ctx.fillRect(bx, by, bev, bh);
+      ctx.fillStyle = "rgba(23,19,12,0.42)";
+      ctx.fillRect(bx, by + bh - bev, bw, bev);
+      ctx.fillRect(bx + bw - bev, by, bev, bh);
       ctx.fillStyle = "#f4ecdc"; ctx.font = "bold " + Math.round(fs) + "px system-ui, sans-serif";
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillText(text, x + cw / 2, y + ch / 2);
@@ -158,6 +182,16 @@
     var maxLane = 0;
     for (var i = 0; i < s.lanes.length; i++) maxLane = Math.max(maxLane, s.lanes[i].pile.length);
     if (hud.pileMax) hud.pileMax.textContent = maxLane + "/" + E.PILE_LIMIT;
+    // MISHIMA-DESIGN: per-lane danger tint + pile counter chip — the player SEES which lane dies.
+    for (var li = 0; li < s.lanes.length; li++) {
+      var el = laneEls[li];
+      if (!el) continue;
+      var pileN = s.lanes[li].pile.length;
+      var chip = el.querySelector(".lane-pile");
+      if (!chip) { chip = document.createElement("span"); chip.className = "lane-pile"; el.appendChild(chip); }
+      chip.textContent = pileN > 0 ? String(pileN) : "";
+      el.classList.toggle("danger", pileN >= 4);
+    }
     if (hud.next) hud.next.textContent = "-" + E.ENDINGS[s.block ? s.nextEndingIdx : 0];
     var fb = s.feedback || {};
     // RULES-001: the wrong-answer feedback shares the engine's learn-pause timer — one clock,
@@ -201,6 +235,13 @@
           var cls = e.ev === "answerCorrect" ? "flash" : "shake";
           d.classList.add(cls);
           setTimeout(function () { d.classList.remove(cls); }, 400);
+        }
+        // MISHIMA-DESIGN: the feedback bar reacts too — green pop / red shake
+        if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          var fbCls = e.ev === "answerCorrect" ? "fbpop" : "fbshake";
+          feedbackEl.classList.remove("fbpop", "fbshake");
+          void feedbackEl.offsetWidth;   // restart the animation
+          feedbackEl.classList.add(fbCls);
         }
       }
       if (e.ev === "answerCorrect" && e.word != null) setFormedWord(e.lane, e.word);
@@ -311,6 +352,20 @@
     cheatBtn.setAttribute("aria-expanded", String(!open));
     sheet.hidden = open;
     cheatBtn.textContent = open ? "ШПАРГАЛКА ▸" : "ШПАРГАЛКА ▾";
+  });
+
+  // MISHIMA-DESIGN: mobile tips drawer — panel-b is a hidden side column on phones,
+  // so tips collapse into a strip; the button expands the full list.
+  var tipsBtn = document.getElementById("tips-toggle");
+  if (tipsBtn) tipsBtn.addEventListener("click", function () {
+    var panelB = document.getElementById("panel-b");
+    var open = panelB.classList.toggle("tips-open");
+    tipsBtn.setAttribute("aria-expanded", String(open));
+    tipsBtn.textContent = open ? "СОВЕТЫ ▾" : "СОВЕТЫ ▸";
+    // MISHIMA-DESIGN: mobile has no cheat-toggle (it is hidden), so opening tips
+    // also reveals the inline cheat sheet.
+    var sheet = document.getElementById("cheatsheet");
+    if (sheet) sheet.hidden = !open;
   });
 
   // ---------- boot ----------
