@@ -176,6 +176,8 @@ button { font-family: var(--body); }
 
 /* ---------- HUD: dark tiles, values speak ---------- */
 #hud { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+#hud-scroll { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; flex: 1 1 auto; min-width: 0; }
+#hud #sound-toggle, #hud #verbs-link { flex: 0 0 auto; }
 
 #hud span, #hud button {
   display: inline-flex;
@@ -244,19 +246,21 @@ button { font-family: var(--body); }
   /* MISHIMA-MOBILE-STAGE: the HUD wraps into two tile rows on a phone, costing ~90px.
      Make it a single horizontally-scrollable row so every stat stays reachable but only
      one row tall. Scroll-snap keeps tiles from sitting half-cut. */
-  #hud {
-    gap: 5px;
-    flex-wrap: nowrap;
+  /* PI-FIX-2: only #hud-scroll scrolls; sound + ГЛАГОЛЫ stay pinned at the right. */
+  #hud { flex-wrap: nowrap; gap: 5px; align-items: stretch; }
+  #hud-scroll {
+    flex: 1 1 auto; flex-wrap: nowrap;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
     scroll-snap-type: x proximity;
     padding-bottom: 2px;
   }
-  #hud::-webkit-scrollbar { display: none; }
-  #hud > * { flex: 0 0 auto; scroll-snap-align: start; }
-  #hud { gap: 5px; }
-  #hud span, #hud button { padding: 5px 8px; font-size: 11px; border-radius: 7px; }
+  #hud-scroll::-webkit-scrollbar { display: none; }
+  #hud-scroll > * { flex: 0 0 auto; scroll-snap-align: start; }
+  #hud-scroll.can-scroll { -webkit-mask-image: linear-gradient(to right, #000 90%, transparent 100%); mask-image: linear-gradient(to right, #000 90%, transparent 100%); }
+  #hud span, #hud button { padding: 5px 8px; font-size: 11px; border-radius: 7px; min-height: 38px; }
+  #hud #sound-toggle, #hud #verbs-link { flex: 0 0 auto; }
   #panel-b { display: block; border: none; background: transparent; padding: 0; margin: 6px 0 0; order: 3; overflow-y: auto; min-height: 0; }
   #panel-b .tips-title { display: none; }
   /* MISHIMA-PLAYTEST-FIX: panel-a becomes a mobile info drawer (next ending, review,
@@ -351,6 +355,36 @@ button { font-family: var(--body); }
   #panel-b.tips-open .tip:nth-child(n+4) { display: flex; }
   #cheat-toggle { display: none; }
   #cheatsheet:not([hidden]) { display: block; margin-top: 6px; }
+}
+
+/* PI-FIX-2: desktop #panel-b tip cards (moved from verbs.css, which index.html
+   does not load — desktop tips previously rendered as an unstyled text wall). */
+#panel-b .tips-title { font-size: 13px; font-weight: 700; letter-spacing: 0.06em; margin: 0 0 8px; text-transform: uppercase; }
+#panel-b .tips-title .gloss { display: block; font-size: 11px; font-weight: 400; text-transform: none; letter-spacing: 0.02em; }
+#panel-b .tip {
+  display: flex; gap: 8px; align-items: flex-start;
+  border-left: 3px solid var(--red);
+  background: #1c1c1c;
+  padding: 6px 8px; margin-bottom: 6px;
+  font-size: 12.5px; line-height: 1.4;
+}
+#panel-b .tip .tip-n {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; background: var(--red); color: var(--ink-on-red);
+  font-size: 11px; font-weight: 700; margin-top: 1px;
+}
+#panel-b .tip b { color: var(--cream); }
+#panel-b .tip .gloss { color: #9a917e; }
+#panel-b .tip .tip-ru { display: block; color: var(--cream); }
+#panel-b .tip .tip-en { display: block; font-size: 10.5px; color: #9a917e; }
+
+/* PI-FIX-2: toast (session restore acknowledgement) */
+#toast {
+  position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%); z-index: 50;
+  background: var(--bg-3); color: var(--cream);
+  font-size: 13px; font-weight: 600; padding: 9px 16px; border-radius: 999px;
+  box-shadow: var(--shadow-pop); border: 1px solid var(--line);
 }
 
 /* ---------- side panels ---------- */

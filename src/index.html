@@ -15,6 +15,7 @@
     <h1>ПАДЕЖ</h1>
     <p class="subtitle">Прошедшее время</p>
     <div id="hud">
+      <div id="hud-scroll">
       <span id="level-indicator"><span class="label">УРОВЕНЬ 1<span class="gloss">level 1</span></span></span>
       <span id="score-board"><span class="label">СЧЁТ<span class="gloss">score</span></span> <span id="score">0</span></span>
       <span id="streak-board"><span class="label">СЕРИЯ<span class="gloss">streak</span></span> <span id="streak">0</span><span id="freeze-pill" class="freeze-pill" hidden aria-label="заморозка серии">❄</span></span>
@@ -22,8 +23,10 @@
       <span id="pile-board"><span class="label">САМАЯ ВЫСОКАЯ<span class="gloss">tallest stack</span></span> <span id="pile-max">0/6</span></span>
       <button id="beginner-toggle" type="button" aria-pressed="true" title="Показывать английские переводы">Hints: ON</button>
       <button id="mode-toggle" type="button" aria-pressed="false" title="Режим игры: чилл или пурист">РЕЖИМ: PURIST</button>
-      <button id="sound-toggle" type="button" aria-pressed="false" title="Звук">🔇</button>
       <button id="voice-toggle" type="button" aria-pressed="false" title="Голос (Piper TTS)">🤐</button>
+      </div>
+      <!-- PI-FIX-2: pinned outside the scroll row on mobile — always reachable -->
+      <button id="sound-toggle" type="button" aria-pressed="false" title="Звук">🔇</button>
       <a id="verbs-link" href="verbs.html" title="Все глаголы уровня">ГЛАГОЛЫ<span class="gloss">verbs</span></a>
     </div>
   </header>
@@ -116,6 +119,8 @@
     <button data-act="right" aria-label="move right">▶</button>
     <button id="pause-toggle" data-act="pause" aria-pressed="false" aria-label="pause" title="Пауза (P)"><span class="ico" aria-hidden="true"></span></button>
   </section>
+
+  <div id="toast" hidden role="status"></div>
 
   <div id="gameover" hidden>
     <h2>ИГРА ОКОНЧЕНА</h2>

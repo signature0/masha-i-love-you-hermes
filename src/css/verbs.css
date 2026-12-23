@@ -1,35 +1,5 @@
-/* MISHIMA-FIX-3 §4: tips & tricks panel content in #panel-b (desktop side column)
-   MISHIMA-DESIGN: compact game-UI cards — number chip, one bold line, dim sub-line */
-#panel-b .tips-title { font-size: 13px; font-weight: 700; letter-spacing: 0.06em; margin: 0 0 8px; text-transform: uppercase; }
-#panel-b .tips-title .gloss { display: block; font-size: 11px; font-weight: 400; text-transform: none; letter-spacing: 0.02em; }
-#panel-b .tip {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  border-left: 3px solid var(--red);
-  background: #1c1c1c;
-  padding: 6px 8px;
-  margin-bottom: 6px;
-  font-size: 12.5px;
-  line-height: 1.4;
-}
-#panel-b .tip .tip-n {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  background: var(--red);
-  color: var(--ink-on-red);
-  font-size: 11px;
-  font-weight: 700;
-  margin-top: 1px;
-}
-#panel-b .tip b { color: var(--cream); }
-#panel-b .tip .gloss { color: #9a917e; }
-#panel-b .tip .tip-ru { display: block; color: var(--cream); }
-#panel-b .tip .tip-en { display: block; font-size: 10.5px; color: #9a917e; }
+/* PI-FIX-2: #panel-b tip styles moved to css/style.css (index.html does not load
+   this file; verbs.css keeps only verbs-page rules). */
 /* MISHIMA-FIX-3 §5: verb reference page */
 #verbs-frame {
   max-width: 1080px;

@@ -63,8 +63,13 @@
     }
   }
 
+  var lastProbeAt = 0;
   function probeServer() {
-    if (serverUp !== null) return Promise.resolve(serverUp);
+    if (serverUp === true) return Promise.resolve(true);
+    // PI-FIX-2: never cache a negative probe forever — re-probe after a cooldown
+    // so a TTS server started after first load can still take over.
+    if (serverUp === false && Date.now() - lastProbeAt < 5000) return Promise.resolve(false);
+    lastProbeAt = Date.now();
     return fetch(TTS_HOST + "/health", { method: "GET" })
       .then(function (r) { serverUp = r.ok; })
       .catch(function () { serverUp = false; })
@@ -124,6 +129,8 @@
       });
     }
     inflight[text] = p;
+    // PI-FIX-2: evict completed promises so the map cannot grow unbounded.
+    p.then(function () { if (inflight[text] === p) delete inflight[text]; }, function () { if (inflight[text] === p) delete inflight[text]; });
     return p;
   }
 
