@@ -166,7 +166,7 @@ t("feedback lines are clean single lines (no undefined/duplication)", () => {
   const s = E.createState({ data, seed: 24 });
   let sawOk = false, sawWrong = false;
   drive(s, 300, null, (st) => {
-    if (/^✓ [а-я]+ \((he|she|it|they)\) → -[л]а?$|^✓ /.test(st.feedback.text) && st.feedback.correct === true) sawOk = true;
+    if (/^✓ .+ — [а-я]+ \((he|she|it|they)\) → -.+$|^✓ /.test(st.feedback.text) && st.feedback.correct === true) sawOk = true;
     if (st.feedback.correct === false && /^✗ .*You chosen? -|^✗ .* You chose -/.test(st.feedback.text)) sawWrong = true;
     return sawOk && sawWrong;
   });
@@ -243,7 +243,7 @@ t("FIX §2: feedback has exactly one mark, correct format both kinds", () => {
   waitOutLearn(s);
   landOnce(s, true);
   const ct = s.feedback.text;
-  assert(/^✓ .+ → -.+$/.test(ct), `correct format: ${ct}`);
+  assert(/^✓ .+ — .+ → -.+$/.test(ct), `correct format: ${ct}`);
   assert((ct.match(/[✓✗]/g) || []).length === 1, "more than one mark on correct line");
 });
 
@@ -423,7 +423,9 @@ t("TUNE §1: same verb never appears twice in a row (correct-drop sequence)", ()
 });
 
 t("TUNE §1: no-repeat holds even with heavy review weighting", () => {
-  const tiny = { ...data, verbs: data.verbs.slice(0, 3) }; // small vocab stresses the rule
+  // small vocab stresses the rule; 4 verbs > 3 lanes so a unique refill always exists
+  // (with 3 verbs = 3 lanes, lanes >= vocab makes repeats mathematically forced — MISHIMA-FIX-2 §2c)
+  const tiny = { ...data, verbs: data.verbs.slice(0, 4) };
   const s = E.createState({ data: tiny, seed: 61 });
   s.reviewState[tiny.verbs[0].infinitive] = { wrong: 5, correct: 0 }; // weight 11 vs 1
   const seq = [];
@@ -461,6 +463,28 @@ t("FIX §1: at pile 5/6 a block still lands with one row of headroom", () => {
   const landRow = E.landingRow(s.lanes[li]);
   assert(landRow === E.BOARD_ROWS - 1 - (E.PILE_LIMIT - 1), "landing row wrong at 5/6");
   assert(landRow >= 1, "falling block has no room above the pile");
+});
+
+
+t("MISHIMA-FIX-2 §1: correct feedback leads with the full formed word", () => {
+  const s = mkState(88);
+  waitOutLearn(s);
+  const { ev } = landOnce(s, true);
+  assert(ev.word && ev.word.length > 0, "answerCorrect event carries no word");
+  const ct = s.feedback.text;
+  assert(ct.startsWith("✓ " + ev.word + " — "), `word not leading: ${ct}`);
+  assert(/ — [а-я]+ \((he|she|it|they)\) → -.+$/.test(ct), `tail format: ${ct}`);
+});
+
+t("MISHIMA-FIX-2 §2: initial lanes never duplicate a verb", () => {
+  for (let seed = 200; seed < 230; seed++) {
+    const s = E.createState({ data, seed });
+    const seen = new Set();
+    for (const l of s.lanes) {
+      assert(!seen.has(l.verb.infinitive), `seed ${seed}: duplicate ${l.verb.infinitive} in initial lanes`);
+      seen.add(l.verb.infinitive);
+    }
+  }
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

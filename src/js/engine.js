@@ -58,6 +58,13 @@
     for (var i = 0; i < state.lanes.length; i++) exclude[state.lanes[i].verb.infinitive] = true;
     // TUNE §1: no immediate repeats — the just-cleared verb is excluded too, even if weighted.
     if (state.lastVerb) exclude[state.lastVerb] = true;
+    // MISHIMA-FIX-2 §2b: the verb that was JUST answered is excluded as well — otherwise a
+    // 3-verb vocab with 3 lanes oscillates A-B-A-B through the answer sequence.
+    if (state.justAnswered) exclude[state.justAnswered] = true;
+    // MISHIMA-FIX-2 §2c: when the exclusion set covers the ENTIRE vocab (tiny-vocab case:
+    // lanes >= verbs), no unique refill exists — weightedVerb's full-pool fallback is the
+    // honest choice there, review-weighted as usual. The no-repeat guarantee applies when
+    // vocab > lanes (the real game: 30 verbs, 3-5 lanes), where the excludes above bind.
     var v = weightedVerb(state.data, state.reviewState, exclude, state.rng);
     state.lastVerb = v.infinitive;
     return v;
@@ -86,8 +93,17 @@
       feedback: { text: "", correct: null, at: 0 },
       review: []                       // wrong answers log: {infinitive, wrongEnding, correct}
     };
+    // MISHIMA-FIX-2 §2: unique verbs in the initial fill too (replenishment already excluded
+    // lane verbs via pickVerbOnLanes; the initial draw did not — танцевать×2 was observable).
+    // Falls back to the full pool only when the vocab is smaller than the lane count.
+    var fillSeen = {};
     for (var i = 0; i < laneCount; i++) {
-      s.lanes.push({ verb: weightedVerb(s.data, {}, {}, s.rng), target: pickTarget(s.rng), pile: [] });
+      var fv;
+      var pool = s.data.verbs.filter(function (v) { return !fillSeen[v.infinitive]; });
+      fv = pool.length ? weightedVerb(s.data, {}, fillSeen, s.rng)
+                       : weightedVerb(s.data, {}, {}, s.rng);  // tiny vocab: duplicates unavoidable
+      fillSeen[fv.infinitive] = true;
+      s.lanes.push({ verb: fv, target: pickTarget(s.rng), pile: [] });
     }
     spawnBlock(s);
     return s;
@@ -154,7 +170,8 @@
       var word = lane.verb.past_stem + ending;
       s.score += 1; s.streak += 1; s.clears += 1;
       // FIX-002 §2: exactly one mark — "✓ она (she) → -ла"
-      s.feedback = { text: "✓ " + pron + " (" + PRONOUNS_EN[lane.target] + ") → -" + ending, correct: true, at: s.time };
+      // MISHIMA-FIX-2 §1 (SPEC-001:31/:51): the formed word leads the line — "✓ читала — она (she) → -ла"
+      s.feedback = { text: "✓ " + word + " — " + pron + " (" + PRONOUNS_EN[lane.target] + ") → -" + ending, correct: true, at: s.time };
 
       // RULES-001 §2: remove the TOP mistake block of this lane if one exists.
       var top = null, topIdx = -1;
@@ -186,6 +203,7 @@
         emit(s, "rowCleared", { lanes: cleared, bonus: ROW_CLEAR_BONUS });
       }
 
+      s.justAnswered = lane.verb.infinitive;   // MISHIMA-FIX-2 §2b
       lane.verb = pickVerbOnLanes(s);
       lane.target = pickTarget(s.rng);
       var newLevel = 1 + Math.floor(s.clears / SCORE_PER_LEVEL);

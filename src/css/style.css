@@ -167,6 +167,8 @@ body {
 
 #frame.hints-off .gloss { display: none; }
 
+.lane .stem.formed { animation: wordpop 0.3s ease-out; }   /* MISHIMA-FIX-2 §3: the full word forms in place */
+@keyframes wordpop { from { transform: scale(0.6); opacity: 0.4; } to { transform: scale(1); opacity: 1; } }
 .lane.flash { background: var(--red); color: var(--ink-on-red); }
 .lane.flash .gloss { color: var(--ink-on-red); }
 .lane.shake { animation: shake 0.35s linear; }

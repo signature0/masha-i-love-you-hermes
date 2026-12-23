@@ -55,6 +55,26 @@
     if (lane.verb.meaning_en) add("gloss meaning-gloss", lane.verb.meaning_en);
     return div;
   }
+  // MISHIMA-FIX-2 §3: while a correct answer is on the feedback bar, the lane card it belongs
+  // to shows the FULL formed word (SPEC-001:51 "forms the full word visibly") instead of the
+  // stem+gap; it reverts to stem+___ when the next block spawns.
+  var formedLane = -1, formedWord = "", formedBlock = null;
+  function setFormedWord(laneIdx, word) {
+    formedLane = laneIdx; formedWord = word; formedBlock = state.block;
+    var d = laneEls[laneIdx];
+    if (!d) return;
+    var stemEl = d.querySelector(".stem");
+    if (stemEl) { stemEl.textContent = word; stemEl.classList.add("formed"); }
+  }
+  function clearFormedWord() {
+    if (formedLane < 0) return;
+    var d = laneEls[formedLane];
+    if (d) {
+      var stemEl = d.querySelector(".stem");
+      if (stemEl) { stemEl.textContent = state.lanes[formedLane].verb.past_stem + "-___"; stemEl.classList.remove("formed"); }
+    }
+    formedLane = -1; formedWord = ""; formedBlock = null;
+  }
   function syncLaneCards() {
     while (laneEls.length < state.lanes.length) {
       var d = laneCard(state.lanes[laneEls.length]);
@@ -66,6 +86,12 @@
         var fresh = laneCard(state.lanes[i]);
         lanesEl.replaceChild(fresh, laneEls[i]);
         laneEls[i] = fresh;
+        // MISHIMA-FIX-2 §3: a correct answer replenishes the lane verb AND forms the word in
+        // the same frame — the rebuild above would wipe the formed word, so re-apply it.
+        if (formedLane === i && formedWord) {
+          var stemEl = fresh.querySelector(".stem");
+          if (stemEl) { stemEl.textContent = formedWord; stemEl.classList.add("formed"); }
+        }
       }
     }
   }
@@ -177,6 +203,7 @@
           setTimeout(function () { d.classList.remove(cls); }, 400);
         }
       }
+      if (e.ev === "answerCorrect" && e.word != null) setFormedWord(e.lane, e.word);
       if (e.ev === "gameOver") {
         finalScoreEl.textContent = "СЧЁТ: " + state.score;
         gameoverEl.hidden = false;
@@ -192,6 +219,9 @@
       });
       if (e.ev === "restart" || e.ev === "resume") gameoverEl.hidden = true;
     });
+    // MISHIMA-FIX-2 §3: the formed word lives exactly as long as the block that answered —
+    // when spawnBlock replaces state.block, the window is over and the card reverts.
+    if (formedLane >= 0 && formedBlock && state.block !== formedBlock) clearFormedWord();
   }
 
   // ---------- main loop: rAF -> engine.update, fixed timestep inside ----------

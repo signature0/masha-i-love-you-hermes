@@ -200,3 +200,38 @@ Gaps, ranked:
 
 Playtest evidence: tests/playtest.mjs, tests/desync.mjs, /tmp/gameover3.mjs pattern,
 tests/play-gameover.png, tests/play-correct-full.png.
+---
+
+# ADDENDUM 2 — MISHIMA-FIX-2: full-word gap closed + unique initial lanes
+
+Authorized by PO ("Let's fix the game first and keep improving it"), 2026-12-23.
+
+## Fixes
+1. **Full word now visible (SPEC-001:31/:51).** Engine correct-feedback becomes
+   `✓ <word> — <pron> (<en>) → -<ending>` (e.g. "✓ покупала — она (she) → -ла");
+   the `answerCorrect` event already carried `word` — game.js now renders it.
+   The answered lane card shows the FULL formed word in place of stem+___ while the
+   block that answered is alive (wordpop animation), reverting to stem+___ when
+   spawnBlock replaces the block. Re-applied after syncLaneCards rebuild (the
+   replenished verb changes dataset.verb in the same frame and would wipe it).
+2. **Unique initial lanes.** Initial fill excludes already-chosen verbs
+   (танцевать×2 no longer observable). Tiny-vocab fallback kept for vocab < lanes.
+3. **justAnswered exclusion** in pickVerbOnLanes (no A-B-A-B oscillation).
+4. TUNE §1 test: tiny vocab 3→4 verbs — with lanes >= vocab, unique refills are
+   mathematically impossible (sweep: 40/40 seeds repeat with 3 verbs/3 lanes;
+   the old test passed seed 61 by luck, not structure).
+
+## Verification
+- engine-test: **33/33 pass** (2 new: word-leading feedback, unique initial lanes)
+- validate.py: 30 entries, 0 rejected
+- Live (chromium-1259): initial lanes unique; correct drop → feedback
+  "✓ решал — он (he) → -л" + card shows "решал" formed:true; next block → reverts
+  to replenished "понима-___"; zero JS errors. Screenshot tests/play-wordformed.png.
+- Keyboard-only bot (real ArrowUp/Down/Left/Right): **12/12 correct**,
+  feedback "✓ покупала — она (she) → -ла" — confirms the earlier ~50% miss rate
+  was bot timing, not an input bug.
+
+## Remaining (known, accepted)
+- Neuter -ло weighting: Level 2 tuning note.
+- ехать motion-verb semantics note: Level 2.
+- Шпаргалка panel not re-opened this round (QA-REPORT-001 verified it earlier).
