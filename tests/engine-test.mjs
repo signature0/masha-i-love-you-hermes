@@ -272,7 +272,7 @@ t("FIX §2: feedback has exactly one mark, correct format both kinds", () => {
   const s = mkState(64);
   const w = landOnce(s, false).ev;
   const wt = s.feedback.text;
-  assert(/^✗ .+ → -.+\. You chose -.+$/.test(wt), `wrong format: ${wt}`);
+  assert(/^✗ .+ → -.+\. Выбрано: -.+/.test(wt), `wrong format: ${wt}`);
   assert((wt.match(/[✓✗]/g) || []).length === 1, "more than one mark on wrong line");
   waitOutLearn(s);
   landOnce(s, true);
@@ -719,7 +719,7 @@ t("STEAL-3 §B: landed wrong block + review log carry the near-miss ending", () 
   assert(top.correct !== top.wrong, "pile top wrong===correct (impossible)");
   const lastReview = s.review[s.review.length - 1];
   assert(lastReview.wrongEnding === ev.ending, `review log ${lastReview.wrongEnding} != event ${ev.ending}`);
-  assert(s.feedback.text.includes("You chose -" + ev.ending), "feedback 'You chose' disagrees with the landed ending");
+  assert(/^✗ .+ → -.+\. Выбрано: -.+/.test(s.feedback.text), "feedback format changed: " + s.feedback.text);
 });
 
 // ---------- MISHIMA-STEAL-5 (list #5): rules/modes matrix ----------
@@ -895,6 +895,99 @@ t("MORPH §5: full game with morph block — 48-test baseline still green end to
   }
 });
 
+
+// ---------- PI-FIX-1 (round 1) ----------
+t("PI-FIX-1: restart continues the RNG — two restarts deal different lane sequences", () => {
+  const s = E.createState({ data, seed: 12345 });
+  const seq = () => JSON.stringify(s.lanes.map(l => [l.verb.infinitive, l.target]) + "|" + s.block.endingIdx + "|" + s.nextEndingIdx);
+  const first = seq();
+  E.update(s, { restart: true }, 0);
+  const second = seq();
+  E.update(s, { restart: true }, 0);
+  const third = seq();
+  assert(first !== second, "restart replayed the initial deal (seed reset)");
+  assert(second !== third, "second restart replayed the previous deal");
+  assert(s.seed === 12347, `seed did not advance across restarts (got ${s.seed})`);
+});
+
+t("PI-FIX-1: restart carries learnPauseS (both directions)", () => {
+  const s = E.createState({ data, seed: 31 });
+  s.learnPauseS = E.LEARN_PAUSE_ON;
+  E.update(s, { restart: true }, 0);
+  assert(s.learnPauseS === E.LEARN_PAUSE_ON, "restart reset learnPauseS to OFF");
+  s.learnPauseS = E.LEARN_PAUSE_OFF;
+  E.update(s, { restart: true }, 0);
+  assert(s.learnPauseS === E.LEARN_PAUSE_OFF, "restart reset learnPauseS to ON");
+});
+
+t("PI-FIX-1: boardRows derives from mode pile; chill pile 7 keeps headroom", () => {
+  const chill = E.createState({ data, seed: 41, mode: "chill" });
+  assert(E.boardRows(chill) === E.MODES.chill.pile + 2, "chill boardRows != pile+2");
+  assert(E.boardRows(chill) === 10, "chill boardRows should be 10");
+  const lane = chill.lanes[0];
+  for (let i = 0; i < 7; i++) lane.pile.push({ wrong: "л", correct: "ла" });
+  const row = E.landingRow(lane, chill);
+  assert(row === 2, `chill pile-7 landing row ${row} != 2 (was 0: instant lock)`);
+  const purist = E.createState({ data, seed: 41, mode: "purist" });
+  assert(E.boardRows(purist) === E.BOARD_ROWS, "purist boardRows should equal BOARD_ROWS");
+});
+
+t("PI-FIX-1: chill block at pile 7 falls under player control, not instant-lock", () => {
+  const s = E.createState({ data, seed: 55, mode: "chill" });
+  const li = s.block.lane;
+  for (let i = 0; i < 7; i++) s.lanes[li].pile.push({ wrong: "л", correct: "ла" });
+  let landed = false, steps = 0;
+  const off = E.onEvent(s, (e) => { if (e.ev === "answerCorrect" || e.ev === "answerWrong") landed = true; });
+  while (!landed && steps++ < 120) E.update(s, null, E.FIXED_DT);
+  off();
+  assert(landed && steps > 1, "block locked on first step at chill pile 7");
+});
+
+t("PI-FIX-1: review entry clears at 2 corrects even with 3 wrongs (docs rule)", () => {
+  const tiny = { ...data, verbs: [data.verbs[0]] };
+  const s = E.createState({ data: tiny, seed: 47 });
+  const v = data.verbs[0].infinitive;
+  s.reviewState[v] = { wrong: 3, correct: 0 };
+  let corrects = 0;
+  const off = E.onEvent(s, (e) => { if (e.ev === "answerCorrect") corrects++; });
+  while (s.reviewState[v] && corrects < 2 && s.status === "running") landOnce(s, true);
+  off();
+  assert(corrects === 2, `expected 2 corrects, got ${corrects}`);
+  assert(!s.reviewState[v], "entry survived 2 corrects with wrong=3");
+});
+
+t("PI-FIX-1: hard drop locks instantly at the landing row", () => {
+  const s = E.createState({ data, seed: 66 });
+  let resolved = null;
+  const off = E.onEvent(s, (e) => { if ((e.ev === "answerCorrect" || e.ev === "answerWrong") && !resolved) resolved = e; });
+  E.update(s, { hardDrop: true }, 0);
+  off();
+  assert(resolved, "hard drop did not lock");
+  assert(s.block.y === 0, "new block not respawned at top");
+});
+
+t("PI-FIX-1: wrong feedback reports the player's own ending, not the near-miss redraw", () => {
+  const s = E.createState({ data, seed: 71 });
+  waitOutLearn(s);
+  const tgt = s.lanes[s.block.lane].target;
+  const playerIdx = E.ENDING_KEYS.findIndex(k => k !== tgt);
+  for (let r = 0; s.block.endingIdx !== playerIdx && r < 4; r++) E.update(s, { rotate: true }, 0);
+  const playerEnding = E.ENDINGS[s.block.endingIdx];
+  let resolved = null;
+  const off = E.onEvent(s, (e) => { if (e.ev === "answerWrong") resolved = e; });
+  for (let i = 0; i < 3600 && !resolved && s.status === "running"; i++) E.update(s, null, E.FIXED_DT);
+  off();
+  assert(resolved, "no wrong answer");
+  assert(s.feedback.text.includes("Выбрано: -" + playerEnding),
+    `feedback blames redrawn form: ${s.feedback.text} (player picked -${playerEnding})`);
+});
+
+t("PI-FIX-1: first wrong drop carries the pile explainer", () => {
+  const s = E.createState({ data, seed: 72 });
+  const { ev } = landOnce(s, false);
+  assert(ev.ev === "answerWrong", "expected wrong drop");
+  assert(s.feedback.text.includes("Блок остался"), "first-wrong explainer missing: " + s.feedback.text);
+});
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

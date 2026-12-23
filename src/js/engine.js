@@ -4,9 +4,11 @@
 (function (global) {
   "use strict";
 
-  var PILE_LIMIT = 6;         // FIX-002 §1: one lane reaching this pile height ends the game
-  var BOARD_ROWS = PILE_LIMIT + 2;  // single source of truth: tile h = board/(PILE_LIMIT+2);
-                                    // at a full-minus-one pile the falling block still fits with room above
+  var PILE_LIMIT = 6;         // FIX-002 §1: one lane reaching this pile height ends the game (purist)
+  var BOARD_ROWS = PILE_LIMIT + 2;  // purist default. The live board height is boardRows(s):
+                                    // modeCfg(s).pile + 2 — tile h = board / boardRows(s).
+                                    // Derived from the mode's pile so chill (pile 8) keeps the
+                                    // same two rows of headroom above a full-minus-one pile.
   var BASE_SPEED = 1.6;       // rows per second at level 1
   var MAX_SPEED = 6;
   var FIXED_DT = 1 / 60;      // fixed timestep (s)
@@ -226,12 +228,19 @@
     return v;
   }
 
+  // Live board height for a state: the mode's pile ceiling + 2 rows of headroom.
+  function boardRows(s) { return modeCfg(s).pile + 2; }
+
   function createState(opts) {
     opts = opts || {};
     var laneCount = opts.laneCount || 3;
+    // PI-FIX-1: resolve the seed ONCE and store it on the state. restartInto reuses
+    // s.seed (not the rng function — makeRng(function) coerced to 0, replaying every run).
+    var seed = opts.seed != null ? (opts.seed >>> 0) : (Date.now() >>> 0);
     var s = {
       data: opts.data,                 // level JSON (verbs + explanations) — never mutated
-      rng: makeRng(opts.seed),
+      seed: seed,
+      rng: makeRng(seed),
       lanes: [],                       // each: {verb, target, pile:[{wrong, correct},...]} bottom-up
       block: null,                     // {lane, y, endingIdx}
       nextEndingIdx: 0,
@@ -242,7 +251,9 @@
       mode: MODES[opts.mode] ? opts.mode : MODE_DEFAULT,   // MISHIMA-STEAL-5: rules/modes matrix
       morph: null,   // MISHIMA-MORPH-1: resolved after s.data is set
       learnUntil: 0,                   // sim-time gravity freeze until (RULES-001 §4)
-      learnPauseS: LEARN_PAUSE_OFF,    // set by the UI from the hints toggle (TUNE §2)
+      learnPauseS: opts.learnPauseS != null ? opts.learnPauseS : LEARN_PAUSE_OFF, // UI default (hints ON) is applied by PadezhGame.start via setHints; engine baseline stays OFF
+      justAnswered: null,              // MISHIMA-FIX-2 §2b: just-answered verb excluded from refills
+      firstWrongShown: false,          // PI-FIX-1: first-wrong explainer, once per run
       lastVerb: null,                  // TUNE §1: no immediate verb repeats
       inputBuffer: [],                 // inputs accepted during learn pause, applied after
       status: "running",               // running | paused | over
@@ -313,6 +324,7 @@
     if (input.resume === true && s.status === "paused") { s.status = "running"; emit(s, "resume"); return; }
     if (input.restart === true) { restartInto(s); return; }
     if (s.status !== "running") return;
+    if (input.hardDrop && !learning(s)) { s._hardDrop = true; return; }
     // RULES-001 §4: during the learn pause, movement/rotate are buffered — never applied.
     if (learning(s)) {
       var b = {};
@@ -327,7 +339,9 @@
 
   function learning(s) { return s.time < s.learnUntil - 1e-9; }
 
-  function landingRow(lane) { return BOARD_ROWS - 1 - lane.pile.length; }
+  // Second arg optional: without a state, fall back to the purist BOARD_ROWS
+  // (existing single-arg callers/tests keep working).
+  function landingRow(lane, s) { return (s ? boardRows(s) : BOARD_ROWS) - 1 - lane.pile.length; }
 
   function lockBlock(s) {
     var lane = s.lanes[s.block.lane];
@@ -365,7 +379,8 @@
       var rs = s.reviewState[lane.verb.infinitive];
       if (rs) {
         rs.correct += 1;
-        if (rs.correct >= 2 && rs.correct >= rs.wrong) delete s.reviewState[lane.verb.infinitive];
+        // PI-FIX-1 (docs claim): clear at exactly 2 corrects, regardless of wrong count.
+        if (rs.correct >= 2) delete s.reviewState[lane.verb.infinitive];
       }
       // MISHIMA-STEAL-2 §B: lifetime map — every answer is written through.
       if (s.memory) {
@@ -398,6 +413,10 @@
       // random ending. The pile, review log, and feedback all use the biased ending.
       // (key is now in the ENDING_KEYS string domain — ENDINGS is the index-aligned ARRAY,
       //  so the string lookup goes through E_ENDINGS_BY_KEY.)
+      // PI-FIX-1: record the player's ACTUAL choice before any redraw. The pile/review
+      // still carry the near-miss-biased form (the error model), but feedback must
+      // never blame the player for a form they never selected.
+      var playerEnding = ending;
       if (nearMiss !== key) { s.block.endingIdx = m.keys.indexOf(nearMiss); key = nearMiss; }
       var ending2 = morphEnding(m, lane.verb.past_stem, key);   // MISHIMA-MORPH-1
       // MISHIMA-GAMIFY-1 §A: the first wrong answer spends the freeze charge — the streak
@@ -418,9 +437,11 @@
         mbw.wrong += 1;
       }
       s.review.push({ infinitive: lane.verb.infinitive, wrongEnding: ending2, correct: correctForm });
-      // FIX-002 §2: single leading mark — "✗ он (he) → -л. You chose -ла"  (never both marks)
-      // MISHIMA-STEAL-3 §B: the "you chose" half is the near-miss form the block landed with.
-      s.feedback = { text: "✗ " + pron + " (" + m.pronounsEn[lane.target] + ") → -" + correctEnding + ". You chose -" + ending2 + (froze ? "  ❄ серия заморожена" : ""), correct: false, at: s.time };
+      // FIX-002 §2: single leading mark (never both). "Выбрано" reports the player's
+      // own ending (playerEnding), not the near-miss-biased pile form.
+      var explainer = "";
+      if (!s.firstWrongShown) { s.firstWrongShown = true; explainer = " Блок остался — исправь его правильным окончанием."; }
+      s.feedback = { text: "✗ " + pron + " (" + m.pronounsEn[lane.target] + ") → -" + correctEnding + ". Выбрано: -" + playerEnding + explainer + (froze ? "  ❄ серия заморожена" : ""), correct: false, at: s.time };
       emit(s, "answerWrong", { lane: s.block.lane, verb: lane.verb.infinitive, ending: ending2, correctEnding: correctEnding });
 
       if (lane.pile.length >= modeCfg(s).pile) {   // MISHIMA-STEAL-5: mode sets the pile ceiling
@@ -448,13 +469,19 @@
       if (!learning(s)) drainBuffer(s); // pause just expired this frame — release buffered input
       return s;
     }
+    if (s._hardDrop) {   // PI-FIX-1: Space — instant lock at the landing row
+      s._hardDrop = false;
+      s.block.y = landingRow(s.lanes[s.block.lane], s);
+      lockBlock(s);
+      return s;
+    }
     s.acc += Math.max(0, dt || 0);
     while (s.acc >= FIXED_DT) {
       s.acc -= FIXED_DT;
       s.time += FIXED_DT;
       if (learning(s)) { s.acc = 0; drainBuffer(s); break; } // wrong answer froze gravity mid-step
       s.block.y += speedForMode(s) * FIXED_DT;   // MISHIMA-STEAL-5
-      var floor = landingRow(s.lanes[s.block.lane]);
+      var floor = landingRow(s.lanes[s.block.lane], s);
       if (s.block.y >= floor) {
         s.block.y = floor;   // lands ON its lane's card at the bottom — never falls forever
         lockBlock(s);
@@ -474,10 +501,13 @@
     // restarted state leaks memory and double-fires subscribers. Restart means a clean slate.
     // MISHIMA-STEAL-2: lifetime memory survives restart (spaced repetition is cross-run)
     // MISHIMA-STEAL-5: so does the chosen mode.
-    var fresh = createState({ data: s.data, laneCount: s.lanes.length, rng: s.rng, memory: s.memory, mode: s.mode });
+    // PI-FIX-1: advance the stored seed (reusing the same seed would replay the
+    // identical deal) and carry learnPauseS across the restart; lifetime memory
+    // and mode survive as before.
+    var fresh = createState({ data: s.data, laneCount: s.lanes.length, seed: (s.seed + 1) >>> 0, memory: s.memory, mode: s.mode, learnPauseS: s.learnPauseS });
     fresh._subs = [];
     Object.keys(fresh).forEach(function (k) { s[k] = fresh[k]; });
-    // keep the SAME object identity so renderer/tests hold valid references; rng shared intentionally
+    // keep the SAME object identity so renderer/tests hold valid references
     emit(s, "restart", {});
     return s;
   }
@@ -491,7 +521,7 @@
     speedFor: speedFor, speedForMode: speedForMode, setMode: setMode,
     MODES: MODES, MODE_DEFAULT: MODE_DEFAULT, modeCfg: modeCfg,
     createState: createState, update: update,
-    landingRow: landingRow, learning: learning,
+    landingRow: landingRow, boardRows: boardRows, learning: learning,
     // MISHIMA-STEAL-2: spaced-repetition gap used for verb weighting (tests read it directly)
     srGap: srGap,
     // MISHIMA-STEAL-3: near-miss error model (tests read the table + picker directly)
