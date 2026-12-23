@@ -28,6 +28,21 @@
   var lastTs = 0;
   var soundOn = false;
   var audioCtx = null;
+  // MISHIMA-STEAL-7 (list #7): Piper TTS on every form. Voice toggle is separate from SFX
+  // (SFX = synthesized blips, voice = spoken words) but both live under the same 🔊 gate:
+  // 🔊 off -> silent; 🔊 on + voice key -> words spoken too.
+  var VOICE_KEY = "padezh.voice.v1";
+  var voiceOn = function () { try { return localStorage.getItem(VOICE_KEY) === "1"; } catch (e) { return false; } };
+  function ttsSpeak(text) {
+    if (window.PadezhTTS && voiceOn() && soundOn) window.PadezhTTS.speak(text);
+  }
+  function voiceBtnSync() {
+    if (!hud.voice) return;
+    var on = voiceOn();
+    hud.voice.setAttribute("aria-pressed", String(on));
+    hud.voice.textContent = on ? "🗣" : "🤐";
+    hud.voice.title = on ? "Голос: формы произносятся" : "Голос: выключен";
+  }
   var feedbackShownAt = 0, lastFeedbackText = "", HOLD_MS = 2500;
 
   // ---------- MISHIMA-STEAL-2: spaced repetition across sessions ----------
@@ -95,6 +110,13 @@
     add("gloss pronoun-gloss", PRONOUNS_EN[lane.target]);
     add("stem", lane.verb.past_stem + "-___");
     if (lane.verb.meaning_en) add("gloss meaning-gloss", lane.verb.meaning_en);
+    // MISHIMA-STEAL-7: tap the card to hear the target form (only when voice is on,
+    // otherwise the tap is the popover's). The popover button is the always-available path.
+    div.addEventListener("click", function () {
+      if (voiceOn() && window.PadezhTTS) {
+        window.PadezhTTS.speak(E.morphPronoun(state.morph, lane.target) + " " + lane.verb.past_stem + E.morphEnding(state.morph, lane.verb.past_stem, lane.target));
+      }
+    });
     return div;
   }
   // ---------- MISHIMA-STEAL-4 (list #3): lane fairness popover ----------
@@ -122,6 +144,16 @@
     gl.textContent = mPh.pronouns[lane.target] + " → " + v.past_stem + "-" + E.morphEnding(mPh, v.past_stem, lane.target) + "  ·  " +
       (PRONOUNS_EN[lane.target] || lane.target) + " · " + paradigm;
     lanePopHeadEl.appendChild(gl);
+    // MISHIMA-STEAL-7: hear the target form (popover rebuilds head on every refresh,
+    // so the listener rides along with it)
+    var speakBtn = document.createElement("button");
+    speakBtn.type = "button";
+    speakBtn.className = "lps-speak";
+    speakBtn.textContent = "🔊 прослушать";
+    speakBtn.addEventListener("click", function () {
+      if (window.PadezhTTS) window.PadezhTTS.speak(mPh.pronouns[lane.target] + " " + v.past_stem + E.morphEnding(mPh, v.past_stem, lane.target));
+    });
+    lanePopHeadEl.appendChild(speakBtn);
     // why line: srGap > 0 means the engine is weighting this verb back in
     var rs = (state.reviewState && state.reviewState[inf]) || null;
     var mem = (state.memory && state.memory[inf]) || null;
@@ -157,6 +189,14 @@
   function lanePopOpen(i) {
     lanePopIdx = i;
     lanePopFor(i);
+    // MISHIMA-STEAL-7: the speak button inside the head must track the CURRENT lane verb
+    var sb = lanePopHeadEl.querySelector(".lps-speak");
+    if (sb && state.lanes[i]) {
+      var lv = state.lanes[i].verb;
+      sb.onclick = function () {
+        if (window.PadezhTTS) window.PadezhTTS.speak(state.morph.pronouns[state.lanes[lanePopIdx].target] + " " + lv.past_stem + E.morphEnding(state.morph, lv.past_stem, state.lanes[lanePopIdx].target));
+      };
+    }
     lanePopEl.hidden = false;
   }
   function lanePopClose() {
@@ -328,7 +368,8 @@
     next: document.getElementById("next-preview"),
     freeze: document.getElementById("freeze-pill"),
     best: document.getElementById("best-board"),
-    bestVal: document.getElementById("best-streak")
+    bestVal: document.getElementById("best-streak"),
+    voice: document.getElementById("voice-toggle")   // MISHIMA-STEAL-7
   };
   var lastVals = { score: null, streak: null, pileMax: null };
   function popVal(el, v, key) {
@@ -509,10 +550,20 @@
           feedbackEl.classList.add(fbCls);
         }
       }
-      if (e.ev === "answerCorrect" && e.word != null) setFormedWord(e.lane, e.word);
+      if (e.ev === "answerCorrect" && e.word != null) {
+        setFormedWord(e.lane, e.word);
+        ttsSpeak(e.word);   // MISHIMA-STEAL-7: the formed word, spoken
+      }
       // MISHIMA-APPLE: haptics on mobile — light tick for ✓, double nub for ✗
       if (e.ev === "answerCorrect") haptic(12);
-      if (e.ev === "answerWrong") haptic([10, 40, 10]);
+      if (e.ev === "answerWrong") {
+        haptic([10, 40, 10]);
+        // MISHIMA-STEAL-7: wrong answer speaks the near-miss form that landed
+        if (e.ending && state.lanes[e.lane]) {
+          var wl = state.lanes[e.lane];
+          ttsSpeak(wl.verb.past_stem + e.ending + (wl.target && state.morph.pronouns[wl.target] ? " — " + state.morph.pronouns[wl.target] : ""));
+        }
+      }
       // MISHIMA-GAMIFY-1 §A: freeze spent — soft single-nub variant, pill pops then dims.
       if (e.ev === "streakFrozen") {
         if (e.froze) {
@@ -663,6 +714,22 @@
     if (soundOn) { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); playSfx("rotate"); }
   });
 
+  // MISHIMA-STEAL-7: voice toggle — separate key, gated by 🔊 at speak time.
+  var voiceBtn = document.getElementById("voice-toggle");
+  if (voiceBtn) {
+    voiceBtn.addEventListener("click", function () {
+      var on = !voiceOn();
+      try { localStorage.setItem(VOICE_KEY, on ? "1" : "0"); } catch (e) {}
+      voiceBtnSync();
+      if (on) {   // confirm the voice is alive with the current lane target
+        ttsSpeak("говорим");
+      } else if (window.PadezhTTS) {
+        window.PadezhTTS.stop();
+      }
+    });
+    voiceBtnSync();
+  }
+
   var cheatBtn = document.getElementById("cheat-toggle");
   if (cheatBtn) cheatBtn.addEventListener("click", function () {
     var sheet = document.getElementById("cheatsheet");
@@ -698,7 +765,8 @@
       requestAnimationFrame(frame);   // `frame` is the rAF loop function
     },
     _state: function () { return state; },
-    _srClear: srClear   // debug/undo hatch for manual testing
+    _srClear: srClear,  // debug/undo hatch for manual testing
+    _voiceOn: voiceOn   // MISHIMA-STEAL-7: tests read the toggle
   };
   window.PadezhDataLoader.loadLevel(window.PADEZH_LEVELS[0], function (levelData) {
     window.PadezhGame.start(levelData);

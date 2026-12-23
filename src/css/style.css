@@ -677,3 +677,18 @@ button { font-family: var(--body); }
 /* ---------- MISHIMA-STEAL-5 (list #5): rules/modes matrix toggle ---------- */
 #mode-toggle { font-variant-numeric: tabular-nums; }
 #mode-toggle[aria-pressed="true"] { color: var(--ok); }   /* chill lit green */
+
+/* ---------- MISHIMA-STEAL-7 (list #7): Piper TTS voice ---------- */
+#voice-toggle[aria-pressed="true"] { color: var(--ok); }   /* voice lit green */
+.lps-speak {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.15rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-3);
+  color: var(--cream);
+  font: 600 0.78rem/1.4 var(--body, inherit);
+  cursor: pointer;
+}
+.lps-speak:active { transform: scale(0.96); }

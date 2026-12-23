@@ -79,6 +79,9 @@
     var e = m.endingsByFamily[fam] && m.endingsByFamily[fam][key];
     return e != null ? e : E_ENDINGS_BY_KEY[key];
   }
+  function morphPronoun(m, key) {   // MISHIMA-STEAL-7: pronoun for a target key, block-aware
+    return (m.pronouns && m.pronouns[key]) || PRONOUNS[key] || key;
+  }
   function morphEndings(m, stem) {   // index-aligned array like ENDINGS
     var fam = morphFamily(m, stem);
     var row = m.endingsByFamily[fam] || {};
@@ -495,7 +498,7 @@
     NEAR_MISS: NEAR_MISS, NEAR_MISS_P: NEAR_MISS_P, pickNearMiss: pickNearMiss,
     // MISHIMA-MORPH-1: morphology layer (tests + UI read it; levels may override via data.morph)
     morph: morph, morphFamily: morphFamily, morphEnding: morphEnding, morphEndings: morphEndings,
-    morphNearMiss: morphNearMiss, MORPH_FALLBACK: MORPH_FALLBACK,
+    morphNearMiss: morphNearMiss, morphPronoun: morphPronoun, MORPH_FALLBACK: MORPH_FALLBACK,
     // RULES-001 §7: subscribe to the named event queue; returns an unsubscribe fn.
     onEvent: function (s, fn) { s._subs.push(fn); return function () { s._subs = s._subs.filter(function (f) { return f !== fn; }); }; }
   };

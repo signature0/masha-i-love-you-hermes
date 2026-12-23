@@ -95,3 +95,17 @@
   .v-form { display: flex; margin: 0 0 2px; }
   #verbs-back { margin-left: 0; }
 }
+/* ---------- MISHIMA-STEAL-7 (list #7): Piper TTS voice ---------- */
+.v-form { cursor: pointer; }
+.v-form:hover .v-end { color: var(--ok); }
+.v-speak {
+  margin-left: 0.4rem;
+  padding: 0.05rem 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-3);
+  color: var(--cream);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+.v-speak:active { transform: scale(0.94); }

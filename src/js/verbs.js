@@ -14,7 +14,7 @@
       var E2 = window.PadezhEngine;
       if (E2) return E2.morphEnding(m, v.past_stem, key);
     }
-    var FALL = { m: "-л", f: "-ла", n: "-ло", pl: "-ли" };
+    var FALL = { m: "л", f: "ла", n: "ло", pl: "ли" };   // dashless: callers add the dash
     return FALL[key];
   }
 
@@ -41,8 +41,24 @@
       var stem = el("span", "v-stem", v.past_stem);
       var end = el("span", "v-end", suf);
       cell.appendChild(stem); cell.appendChild(end);
+      // MISHIMA-STEAL-7: click a form cell to hear it
+      cell.title = "прослушать: " + v.past_stem + "-" + suf;
+      cell.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        // MISHIMA-STEAL-7: full sentence — "она читала" teaches the whole form, not a fragment
+        if (window.PadezhTTS) window.PadezhTTS.speak(PRON[k] + " " + v.past_stem + suf);
+      });
       tdForms.appendChild(cell);
     }
+    // MISHIMA-STEAL-7: infinitive button — hear the verb itself
+    var snd = el("button", "v-speak", "🔊");
+    snd.type = "button";
+    snd.title = "прослушать инфинитив";
+    snd.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      if (window.PadezhTTS) window.PadezhTTS.speak(v.infinitive);
+    });
+    tdInf.appendChild(snd);
     var tdWhy = el("td", "v-why"); tdWhy.textContent = why;
     tr.appendChild(td); tr.appendChild(tdInf); tr.appendChild(tdEn);
     tr.appendChild(tdForms); tr.appendChild(tdWhy);
