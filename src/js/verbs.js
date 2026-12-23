@@ -78,6 +78,12 @@
       tbody.appendChild(row(verbs[i], i + 1, verbs[i].why_en || "", morph));
     }
     if (note) note.textContent = verbs.length + " verbs · all regular past tense · stress shown in game";
+    // MISHIMA-STEAL-8: verb of the day card above the table
+    if (window.PadezhVotd) {
+      var dk = window.PadezhVotd.todayKey();
+      var vv = window.PadezhVotd.pickVerb(verbs, dk);
+      window.PadezhVotd.render(document.getElementById("votd"), { dateKey: dk, verb: vv, morph: morph, lang: "en" });
+    }
   }
 
   document.addEventListener("DOMContentLoaded", function () {

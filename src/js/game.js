@@ -760,6 +760,12 @@
       state = E.createState({ data: levelData, laneCount: laneCount, memory: srLoad() || {}, mode: modeLoad() || undefined });
       applyModeLabel(state.mode);   // MISHIMA-STEAL-5
       syncCheatsheet(state.morph);   // MISHIMA-MORPH-1
+      // MISHIMA-STEAL-8: verb of the day card in panel-a
+      if (window.PadezhVotd) {
+        var dk = window.PadezhVotd.todayKey();
+        var vv = window.PadezhVotd.pickVerb(levelData.verbs, dk);
+        window.PadezhVotd.render(document.getElementById("votd"), { dateKey: dk, verb: vv, morph: state.morph, lang: "ru" });
+      }
       gameoverEl.hidden = true;
       lastTs = 0;
       requestAnimationFrame(frame);   // `frame` is the rAF loop function

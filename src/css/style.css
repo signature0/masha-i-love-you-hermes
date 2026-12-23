@@ -692,3 +692,46 @@ button { font-family: var(--body); }
   cursor: pointer;
 }
 .lps-speak:active { transform: scale(0.96); }
+
+/* ---------- MISHIMA-STEAL-8 (list #8): verb of the day ---------- */
+#votd {
+  margin-top: 0.9rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg-3);
+}
+.votd-title {
+  margin: 0 0 0.4rem;
+  font: 700 0.68rem/1.3 var(--display, inherit);
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.votd-head { display: flex; align-items: baseline; gap: 0.5rem; flex-wrap: wrap; }
+.votd-inf { font: 700 1.15rem/1.2 var(--display, inherit); color: var(--cream); }
+.votd-mean { font-size: 0.8rem; color: var(--muted); }
+.votd-speak {
+  margin-left: auto;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-2);
+  color: var(--cream);
+  padding: 0.1rem 0.45rem;
+  cursor: pointer;
+}
+.votd-why { margin: 0.35rem 0 0.5rem; font-size: 0.78rem; color: var(--muted); }
+.votd-forms { display: grid; grid-template-columns: 1fr 1fr; gap: 0.3rem; }
+.votd-form {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-2);
+  color: var(--cream);
+  font: 600 0.78rem/1.3 var(--body, inherit);
+  padding: 0.25rem 0.4rem;
+  text-align: left;
+  cursor: pointer;
+}
+.votd-form:hover { border-color: var(--ok); }
+.votd-pron { color: var(--muted); font-weight: 400; }
+.votd-form b { color: var(--ok); }
+.votd-hist { margin: 0.5rem 0 0; font-size: 0.7rem; color: var(--muted); }

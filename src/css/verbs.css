@@ -109,3 +109,9 @@
   cursor: pointer;
 }
 .v-speak:active { transform: scale(0.94); }
+
+/* ---------- MISHIMA-STEAL-8 (list #8): verb of the day ---------- */
+#votd-section { max-width: 900px; margin: 0 auto; padding: 0 1rem; }
+#votd-section #votd { background: var(--bg-2); }
+.votd-forms { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 700px) { .votd-forms { grid-template-columns: 1fr 1fr; } }
