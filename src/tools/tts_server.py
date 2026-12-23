@@ -89,6 +89,9 @@ class H(BaseHTTPRequestHandler):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8128)
+    # MISHIMA-PLAY: bind host so the game is reachable from other devices (Tailscale/LAN).
+    # Default stays 127.0.0.1 — nothing changes unless --host is passed.
+    ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--voices-dir", default="~/.local/share/piper-voices")
     ap.add_argument("--piper", default=os.path.expanduser("~/.config/piper/venv/bin/piper"))
     ap.add_argument("--default-voice", default="ru_RU-irina-medium.onnx")
@@ -100,8 +103,8 @@ def main():
     VOICES["voices"] = {f for f in os.listdir(vdir) if f.endswith(".onnx")}
     if a.default_voice not in VOICES["voices"]:
         raise SystemExit("default voice %s missing in %s" % (a.default_voice, vdir))
-    srv = ThreadingHTTPServer(("127.0.0.1", a.port), H)
-    print("padezh tts on 127.0.0.1:%d, voices: %s" % (a.port, sorted(VOICES["voices"])))
+    srv = ThreadingHTTPServer((a.host, a.port), H)
+    print("padezh tts on %s:%d, voices: %s" % (a.host, a.port, sorted(VOICES["voices"])))
     srv.serve_forever()
 
 if __name__ == "__main__":

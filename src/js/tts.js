@@ -3,7 +3,9 @@
 // browser SpeechSynthesis otherwise. File-backed cache first, then fetch.
 // Exposed as window.PadezhTTS for game.js / verbs.js.
 (function () {
-  var TTS_HOST = "http://127.0.0.1:8128";
+  // MISHIMA-PLAY: follow the page's host so the TTS server is reachable from any
+  // device (LAN IP, Tailscale IP, localhost). Port stays 8128.
+  var TTS_HOST = (window.location.protocol + "//" + window.location.hostname + ":8128");
   var CACHE_PREFIX = "padezh.tts.";       // localStorage holds base64 WAVs
   var CACHE_MAX = 400;                    // entries before eviction (oldest key first)
   var CACHE_BUDGET_BYTES = 12 * 1024 * 1024;
