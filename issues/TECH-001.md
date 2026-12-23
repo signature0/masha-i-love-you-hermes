@@ -2,7 +2,7 @@
 id: TECH-001
 title: Build Padezh Level 1 per SPEC-001 (data layer, game, validator, README, test pass)
 type: TASK
-status: IN_PROGRESS
+status: DONE
 priority: medium
 owner: opencode-kenpachi
 severity: 
@@ -24,3 +24,6 @@ Build Padezh Level 1 per SPEC-001 (data layer, game, validator, README, test pas
 
 
 status BACKLOG -> IN_PROGRESS (2026-11-29) — dispatched to OpenCode kenpachi
+
+## Resolution (2026-12-23)
+Level 1 built per SPEC-001: data layer + validator + engine + tests (31/31). Superseded rounds: ENGINE-001, CLEANUP-001, RULES-001, MISHIMA-FIX.

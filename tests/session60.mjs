@@ -1,11 +1,11 @@
 // ENGINE-001 §6: 60-second real-time browser play session with frame captures.
-import { chromium } from "playwright";
+import { chromium } from "/home/mazen/node_modules/playwright/index.mjs";
 import { mkdirSync } from "node:fs";
 
 const OUT = "qa/evidence/session60";
 mkdirSync(OUT, { recursive: true });
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.PW_EXE || undefined });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 const errors = [];
 page.on("pageerror", e => errors.push(String(e)));

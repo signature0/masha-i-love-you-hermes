@@ -1,11 +1,11 @@
 # padezh-russian-tetris
 
-> Studio OS project · Created {date} · PO: Mazen · Orchestrator: Hermes · Engineer: Pi
+> Studio OS project · Created 2026-11-29 · PO: Mazen · Orchestrator: Hermes · Engineer: Pi (OpenCode on kenpachi)
 
 ## Status
-- **Stage:** DISCOVERY (Gate 1 pending)
-- **Last updated:** {date}
-- **Next action:** {single most important next step}
+- **Stage:** RELEASE CANDIDATE — Level 1 feature-complete; gates 5/6 evidence in qa/, design review by Mishima 2026-12-23 (reviews/MISHIMA-review-2026-12-23.md, 8.6/10)
+- **Last updated:** 2026-12-23
+- **Next action:** PO gate decisions (5, 6, 7, 8), then Level 2 data (present tense)
 
 ## Where things live
 | Area | Path |

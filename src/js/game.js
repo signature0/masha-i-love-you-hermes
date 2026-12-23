@@ -82,31 +82,36 @@
   // CLEANUP-001 §2: cells are squares of lane width; BOARD_ROWS still bounds physics.
   function draw() {
     fitCanvas();
-    var s = state, W = canvas.width, H = canvas.height, cw = W / s.lanes.length, ch = cw;
+    // FIX-002 §1: tile height = board height / (PILE_LIMIT + 2), width = lane width.
+    var s = state, W = canvas.width, H = canvas.height, cw = W / s.lanes.length,
+        ch = H / (E.PILE_LIMIT + 2);
     ctx.fillStyle = "#f4ecdc"; ctx.fillRect(0, 0, W, H);
     // CLEANUP-001 §3: faint lane dividers only — no horizontal grid lines.
     ctx.strokeStyle = "rgba(26,26,26,0.18)"; ctx.lineWidth = Math.max(1, Math.round(2 * (window.devicePixelRatio || 1)));
     for (var i = 1; i < s.lanes.length; i++) { ctx.beginPath(); ctx.moveTo(i * cw, 0); ctx.lineTo(i * cw, H); ctx.stroke(); }
     // CLEANUP-001 §2: blocks are squares sized to the lane width — never stretched bars.
-    function block(x, y, ending, color) {
-      ctx.fillStyle = color; ctx.fillRect(x + 3, y + 3, cw - 6, cw - 6);
-      ctx.fillStyle = "#f4ecdc"; ctx.font = "bold " + Math.round(cw * 0.28) + "px system-ui, sans-serif";
+    function block(x, y, text, color) {
+      var fs = Math.min(cw * 0.26, ch * 0.42);
+      ctx.fillStyle = color; ctx.fillRect(x + 3, y + 3, cw - 6, ch - 6);
+      ctx.fillStyle = "#f4ecdc"; ctx.font = "bold " + Math.round(fs) + "px system-ui, sans-serif";
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillText(ending, x + cw / 2, y + cw / 2);
+      ctx.fillText(text, x + cw / 2, y + ch / 2);
     }
     for (var j = 0; j < s.lanes.length; j++) {
+      var hintsOn = !frameEl.classList.contains("hints-off");
       s.lanes[j].pile.forEach(function (cell, k) {
-        // RULES-001 §1: mistake block shows the wrong ending; reddish tint marks it as a mistake
-        block(j * cw, H - (k + 1) * cw, "-" + cell.wrong, "#5a1d24");
+        // FIX-002 §4: hints ON -> "wrong -> correct"; OFF -> just the wrong ending
+        var label = hintsOn ? "-" + cell.wrong + " \u2192 -" + cell.correct : "-" + cell.wrong;
+        block(j * cw, H - (k + 1) * ch, label, "#5a1d24");
       });
     }
     if (s.status !== "over") {
-      var bx = s.block.lane * cw, by = s.block.y * cw;              // y in square-cell units
+      var bx = s.block.lane * cw, by = s.block.y * ch;              // y in tile rows
       block(bx, by, "-" + E.ENDINGS[s.block.endingIdx], "#C1121F");
       ctx.fillStyle = "#f4ecdc";
       for (var d = 0; d < E.ENDINGS.length; d++) {
         ctx.beginPath();
-        ctx.arc(bx + (cw * (0.25 + 0.17 * d)), by + cw * 0.85, (d === s.block.endingIdx ? 3 : 2) * (window.devicePixelRatio || 1), 0, Math.PI * 2);
+        ctx.arc(bx + (cw * (0.25 + 0.17 * d)), by + ch * 0.82, (d === s.block.endingIdx ? 3 : 2) * (window.devicePixelRatio || 1), 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -211,7 +216,7 @@
   }
   function doPause() { if (state.status === "running") { E.update(state, { pause: true }, 0); setPauseLabel(true); } }
   function doResume() { if (state.status === "paused") { E.update(state, { resume: true }, 0); setPauseLabel(false); } }
-  function doRestart() { E.update(state, { restart: true }, 0); gameoverEl.hidden = true; setPauseLabel(false); syncReview(); }
+  function doRestart() { E.update(state, { restart: true }, 0); gameoverEl.hidden = true; setPauseLabel(false); syncReview(); lastFeedbackText = ""; feedbackShownAt = 0; }
 
   // keydown = discrete edge input (engine treats one object as one action)
   document.addEventListener("keydown", function (e) {
@@ -244,14 +249,22 @@
   });
 
   // ---------- hints: ONE class on the container, no layout logic ----------
-  var frameBox = document.getElementById("frame");
   var beginnerBtn = document.getElementById("beginner-toggle");
   function setHints(on) {
-    frameBox.classList.toggle("hints-off", !on);
+    // TUNE §2: learn pause length follows the hints mode; extend a live pause, never shorten mid-read.
+    var want = on ? E.LEARN_PAUSE_ON : E.LEARN_PAUSE_OFF;
+    if (state) {
+      state.learnPauseS = want;
+      if (E.learning(state)) {
+        var remaining = state.learnUntil - state.time;
+        state.learnUntil = state.time + Math.max(remaining, on ? want : 0);
+      }
+    }
+    frameEl.classList.toggle("hints-off", !on);
     beginnerBtn.setAttribute("aria-pressed", String(on));
     beginnerBtn.textContent = on ? "Hints: ON" : "Hints: OFF";
   }
-  beginnerBtn.addEventListener("click", function () { setHints(frameBox.classList.contains("hints-off")); });
+  beginnerBtn.addEventListener("click", function () { setHints(frameEl.classList.contains("hints-off")); });
 
   var soundBtn = document.getElementById("sound-toggle");
   soundBtn.addEventListener("click", function () {

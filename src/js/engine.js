@@ -4,12 +4,14 @@
 (function (global) {
   "use strict";
 
-  var BOARD_ROWS = 12;        // single source of truth: physics + renderer both use this
-  var PILE_LIMIT = 9;         // one lane reaching this pile height ends the game
+  var PILE_LIMIT = 6;         // FIX-002 §1: one lane reaching this pile height ends the game
+  var BOARD_ROWS = PILE_LIMIT + 2;  // single source of truth: tile h = board/(PILE_LIMIT+2);
+                                    // at a full-minus-one pile the falling block still fits with room above
   var BASE_SPEED = 1.6;       // rows per second at level 1
   var MAX_SPEED = 6;
   var FIXED_DT = 1 / 60;      // fixed timestep (s)
-  var LEARN_PAUSE_S = 1.5;    // RULES-001 §4: gravity freeze after a wrong answer (sim time)
+  var LEARN_PAUSE_ON = 3.0;   // TUNE §2: Hints ON  -> 3.0s (glosses need reading time)
+  var LEARN_PAUSE_OFF = 1.5;  //               OFF -> 1.5s
   var STREAK_ROW_CLEAR = 5;   // RULES-001 §3: every N in a row clears bottom mistake row + bonus
   var ROW_CLEAR_BONUS = 3;
   var ENDINGS = ["л", "ла", "ло", "ли"];
@@ -19,7 +21,7 @@
   var E_ENDINGS_BY_KEY = {}; ENDING_KEYS.forEach(function (k, i) { E_ENDINGS_BY_KEY[k] = ENDINGS[i]; });
   var SCORE_PER_LEVEL = 5;    // level up every N correct answers
 
-  function speedFor(levelNum, score) {
+  function speedFor(levelNum) {
     return Math.min(MAX_SPEED, BASE_SPEED + (levelNum - 1) * 0.4);
   }
 
@@ -54,7 +56,11 @@
   function pickVerbOnLanes(state) {
     var exclude = {};
     for (var i = 0; i < state.lanes.length; i++) exclude[state.lanes[i].verb.infinitive] = true;
-    return weightedVerb(state.data, state.reviewState, exclude, state.rng);
+    // TUNE §1: no immediate repeats — the just-cleared verb is excluded too, even if weighted.
+    if (state.lastVerb) exclude[state.lastVerb] = true;
+    var v = weightedVerb(state.data, state.reviewState, exclude, state.rng);
+    state.lastVerb = v.infinitive;
+    return v;
   }
 
   function createState(opts) {
@@ -69,6 +75,8 @@
       score: 0, streak: 0, level: 1, clears: 0,
       reviewState: {},                 // RULES-001 §5: infinitive -> {wrong, correct}
       learnUntil: 0,                   // sim-time gravity freeze until (RULES-001 §4)
+      learnPauseS: LEARN_PAUSE_OFF,    // set by the UI from the hints toggle (TUNE §2)
+      lastVerb: null,                  // TUNE §1: no immediate verb repeats
       inputBuffer: [],                 // inputs accepted during learn pause, applied after
       status: "running",               // running | paused | over
       acc: 0,                          // fixed-timestep accumulator
@@ -145,6 +153,7 @@
     if (key === lane.target) {
       var word = lane.verb.past_stem + ending;
       s.score += 1; s.streak += 1; s.clears += 1;
+      // FIX-002 §2: exactly one mark — "✓ она (she) → -ла"
       s.feedback = { text: "✓ " + pron + " (" + PRONOUNS_EN[lane.target] + ") → -" + ending, correct: true, at: s.time };
 
       // RULES-001 §2: remove the TOP mistake block of this lane if one exists.
@@ -189,7 +198,8 @@
       var rstate = s.reviewState[lane.verb.infinitive] || (s.reviewState[lane.verb.infinitive] = { wrong: 0, correct: 0 });
       rstate.wrong += 1;
       s.review.push({ infinitive: lane.verb.infinitive, wrongEnding: ending, correct: correctForm });
-      s.feedback = { text: "✓ " + pron + " (" + PRONOUNS_EN[lane.target] + ") → -" + correctEnding + ". You chose -" + ending + " ✗", correct: false, at: s.time };
+      // FIX-002 §2: single leading mark — "✗ он (he) → -л. You chose -ла"  (never both marks)
+      s.feedback = { text: "✗ " + pron + " (" + PRONOUNS_EN[lane.target] + ") → -" + correctEnding + ". You chose -" + ending, correct: false, at: s.time };
       emit(s, "answerWrong", { lane: s.block.lane, verb: lane.verb.infinitive, ending: ending, correctEnding: correctEnding });
 
       if (lane.pile.length >= PILE_LIMIT) {
@@ -198,8 +208,8 @@
         emit(s, "gameOver", { score: s.score });
         return;
       }
-      // RULES-001 §4: learn pause — gravity freezes for LEARN_PAUSE_S of SIM time.
-      s.learnUntil = s.time + LEARN_PAUSE_S;
+      // RULES-001 §4 / TUNE §2: gravity freezes for learnPauseS of SIM time (3s hints ON).
+      s.learnUntil = s.time + (s.learnPauseS || LEARN_PAUSE_OFF);
     }
     spawnBlock(s);
   }
@@ -222,7 +232,7 @@
       s.acc -= FIXED_DT;
       s.time += FIXED_DT;
       if (learning(s)) { s.acc = 0; drainBuffer(s); break; } // wrong answer froze gravity mid-step
-      s.block.y += speedFor(s.level, s.score) * FIXED_DT;
+      s.block.y += speedFor(s.level) * FIXED_DT;
       var floor = landingRow(s.lanes[s.block.lane]);
       if (s.block.y >= floor) {
         s.block.y = floor;   // lands ON its lane's card at the bottom — never falls forever
@@ -251,7 +261,8 @@
 
   global.PadezhEngine = {
     BOARD_ROWS: BOARD_ROWS, PILE_LIMIT: PILE_LIMIT, FIXED_DT: FIXED_DT,
-    LEARN_PAUSE_S: LEARN_PAUSE_S, STREAK_ROW_CLEAR: STREAK_ROW_CLEAR,
+    LEARN_PAUSE_ON: LEARN_PAUSE_ON, LEARN_PAUSE_OFF: LEARN_PAUSE_OFF,
+    STREAK_ROW_CLEAR: STREAK_ROW_CLEAR,
     ENDINGS: ENDINGS, ENDING_KEYS: ENDING_KEYS, PRONOUNS: PRONOUNS,
     speedFor: speedFor, createState: createState, update: update,
     landingRow: landingRow, learning: learning,
