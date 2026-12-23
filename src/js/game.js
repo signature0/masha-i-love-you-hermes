@@ -769,11 +769,14 @@
 
   // ---------- controls ----------
   var pauseBtn = document.getElementById("pause-toggle");
+  var pauseOverlayEl = document.getElementById("pause-overlay");
   function setPauseLabel(paused) {
     if (!pauseBtn) return;
     // CLEANUP-001 §5: two-bar pause icon while running, play triangle while paused
     pauseBtn.classList.toggle("playing", paused);
     pauseBtn.setAttribute("aria-pressed", String(paused));
+    // PI-FIX-5: visible dim overlay so pause cannot be mistaken for a freeze bug.
+    if (pauseOverlayEl) pauseOverlayEl.hidden = !paused;
   }
   function doPause() { if (state.status === "running") { E.update(state, { pause: true }, 0); setPauseLabel(true); } }
   function doResume() { if (state.status === "paused") { E.update(state, { resume: true }, 0); setPauseLabel(false); } }
@@ -787,19 +790,40 @@
 
   // keydown = discrete edge input (engine treats one object as one action)
   document.addEventListener("keydown", function (e) {
-    var map = { ArrowLeft: { left: true }, ArrowRight: { right: true }, ArrowUp: { rotate: true }, ArrowDown: { softDrop: true } };
+    if (e.key === " " && state) { E.update(state, { hardDrop: true }, 0); e.preventDefault(); return; } // PI-FIX-5: Space = hard drop
+    if ((e.key === "r" || e.key === "R" || e.key === "к" || e.key === "К") && state && introElHidden()) { doRestart(); return; } // PI-FIX-5: R = restart
+    var map = { ArrowLeft: { left: true }, ArrowRight: { right: true }, ArrowUp: { rotate: true }, ArrowDown: { softDrop: true } }; // ArrowDown key-repeat = hold fast-drop
     if (map[e.key]) { E.update(state, map[e.key], 0); e.preventDefault(); }
     else if (e.key === "p" || e.key === "P" || e.key === "з") { state.status === "paused" ? doResume() : doPause(); setPauseLabel(state.status === "paused"); }
   });
+  function introElHidden() { var el = document.getElementById("intro"); return !el || el.hidden; }
 
   document.querySelectorAll("#controls button").forEach(function (btn) {
+    var act = btn.dataset.act;
+    if (act === "drop") {
+      // PI-FIX-5: hold ▼ = fast drop (repeat softDrop every 60ms while held).
+      var dropTimer = null;
+      var stopDrop = function () { if (dropTimer) { clearInterval(dropTimer); dropTimer = null; } };
+      btn.addEventListener("pointerdown", function (e) {
+        e.preventDefault();
+        if (!state) return;
+        E.update(state, { softDrop: true }, 0);
+        stopDrop();
+        dropTimer = setInterval(function () { if (state && state.status === "running") E.update(state, { softDrop: true }, 0); }, 60);
+      });
+      btn.addEventListener("pointerup", stopDrop);
+      btn.addEventListener("pointercancel", stopDrop);
+      btn.addEventListener("pointerleave", stopDrop);
+      return;
+    }
     btn.addEventListener("click", function () {
-      var act = btn.dataset.act;
       if (act === "pause") { state.status === "paused" ? doResume() : doPause(); setPauseLabel(state.status === "paused"); return; }
-      var inp = { left: { left: true }, right: { right: true }, rotate: { rotate: true }, drop: { softDrop: true } }[act];
+      var inp = { left: { left: true }, right: { right: true }, rotate: { rotate: true } }[act];
       if (inp) E.update(state, inp, 0);
     });
   });
+  var pauseResumeBtn = document.getElementById("pause-resume");
+  if (pauseResumeBtn) pauseResumeBtn.addEventListener("click", function () { doResume(); setPauseLabel(false); });
   document.getElementById("restart").addEventListener("click", doRestart);
 
   // auto-pause when tab hidden (ENGINE-001 §3)
@@ -1010,6 +1034,7 @@
     var btn = document.getElementById("intro-play");
     if (btn) btn.focus();
   }
+  // PI-FIX-5: pause overlay resume (also wired via setPauseLabel above)
   var introPlay = document.getElementById("intro-play");
   if (introPlay) introPlay.addEventListener("click", function () {
     try { localStorage.setItem(SEEN_KEY, "1"); } catch (e) {}
