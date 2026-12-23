@@ -56,13 +56,24 @@
     return (s.data && s.data.target_weights) || TARGET_WEIGHT_DEFAULT;
   }
 
+  // MISHIMA-STEAL-2 §A (spaced repetition): `base` is the LIFETIME memory map (persisted
+  // across sessions by the browser layer); `session` is this run's delta. Weight = the higher
+  // of lifetime gap*2 and session gap*2+1, clamped — a weak verb surfaces from session #1,
+  // a fresh wrong answer still out-weighs history so the mistake actually comes back.
+  function srGap(base, session, inf) {
+    var b = base && base[inf];
+    var gap = (b ? (b.wrong - b.correct) * 2 : 0);
+    var r = session[inf];
+    if (r) gap = Math.max(gap, (r.wrong - r.correct) * 2 + 1);
+    return Math.min(6, Math.max(0, gap));
+  }
+
   // RULES-001 §5: a mistaken word returns more often until answered correctly TWICE.
-  function weightedVerb(data, reviewState, exclude, rng) {
+  function weightedVerb(data, reviewState, exclude, rng, base) {
     var pool = data.verbs.filter(function (v) { return !exclude[v.infinitive]; });
     if (!pool.length) pool = data.verbs;
     var weights = pool.map(function (v) {
-      var r = reviewState[v.infinitive];
-      return 1 + (r ? (r.wrong - r.correct) * 2 : 0); // decays with each correct answer
+      return 1 + srGap(base, reviewState, v.infinitive); // decays with each correct answer
     });
     var total = weights.reduce(function (a, b) { return a + b; }, 0);
     var r = rng() * total;
@@ -85,7 +96,7 @@
     // lanes >= verbs), no unique refill exists — weightedVerb's full-pool fallback is the
     // honest choice there, review-weighted as usual. The no-repeat guarantee applies when
     // vocab > lanes (the real game: 30 verbs, 3-5 lanes), where the excludes above bind.
-    var v = weightedVerb(state.data, state.reviewState, exclude, state.rng);
+    var v = weightedVerb(state.data, state.reviewState, exclude, state.rng, state.memory);
     state.lastVerb = v.infinitive;
     return v;
   }
@@ -102,6 +113,7 @@
       score: 0, streak: 0, level: 1, clears: 0,
       freezes: FREEZE_MAX, bestStreak: 0,   // MISHIMA-GAMIFY-1: freeze charge + session best streak
       reviewState: {},                 // RULES-001 §5: infinitive -> {wrong, correct}
+      memory: opts.memory || null,     // MISHIMA-STEAL-2: lifetime map (browser layer persists it)
       learnUntil: 0,                   // sim-time gravity freeze until (RULES-001 §4)
       learnPauseS: LEARN_PAUSE_OFF,    // set by the UI from the hints toggle (TUNE §2)
       lastVerb: null,                  // TUNE §1: no immediate verb repeats
@@ -121,8 +133,8 @@
     for (var i = 0; i < laneCount; i++) {
       var fv;
       var pool = s.data.verbs.filter(function (v) { return !fillSeen[v.infinitive]; });
-      fv = pool.length ? weightedVerb(s.data, {}, fillSeen, s.rng)
-                       : weightedVerb(s.data, {}, {}, s.rng);  // tiny vocab: duplicates unavoidable
+      fv = pool.length ? weightedVerb(s.data, {}, fillSeen, s.rng, s.memory)
+                       : weightedVerb(s.data, {}, {}, s.rng, s.memory);  // tiny vocab: duplicates unavoidable
       fillSeen[fv.infinitive] = true;
       s.lanes.push({ verb: fv, target: pickTarget(s.rng, targetWeights(s)), pile: [] });
     }
@@ -211,6 +223,11 @@
         rs.correct += 1;
         if (rs.correct >= 2 && rs.correct >= rs.wrong) delete s.reviewState[lane.verb.infinitive];
       }
+      // MISHIMA-STEAL-2 §B: lifetime map — every answer is written through.
+      if (s.memory) {
+        var mb = s.memory[lane.verb.infinitive] || (s.memory[lane.verb.infinitive] = { wrong: 0, correct: 0 });
+        mb.correct += 1;
+      }
 
       emit(s, "answerCorrect", { lane: s.block.lane, verb: lane.verb.infinitive, word: word });
 
@@ -245,6 +262,11 @@
       lane.pile.push({ wrong: ending, correct: correctEnding });
       var rstate = s.reviewState[lane.verb.infinitive] || (s.reviewState[lane.verb.infinitive] = { wrong: 0, correct: 0 });
       rstate.wrong += 1;
+      // MISHIMA-STEAL-2 §B: lifetime map.
+      if (s.memory) {
+        var mbw = s.memory[lane.verb.infinitive] || (s.memory[lane.verb.infinitive] = { wrong: 0, correct: 0 });
+        mbw.wrong += 1;
+      }
       s.review.push({ infinitive: lane.verb.infinitive, wrongEnding: ending, correct: correctForm });
       // FIX-002 §2: single leading mark — "✗ он (he) → -л. You chose -ла"  (never both marks)
       s.feedback = { text: "✗ " + pron + " (" + PRONOUNS_EN[lane.target] + ") → -" + correctEnding + ". You chose -" + ending + (froze ? "  ❄ серия заморожена" : ""), correct: false, at: s.time };
@@ -299,7 +321,8 @@
   function restartInto(s) {
     // RULES-001: _subs holds closures that captured the OLD state — carrying them into the
     // restarted state leaks memory and double-fires subscribers. Restart means a clean slate.
-    var fresh = createState({ data: s.data, laneCount: s.lanes.length, rng: s.rng });
+    // MISHIMA-STEAL-2: lifetime memory survives restart (spaced repetition is cross-run)
+    var fresh = createState({ data: s.data, laneCount: s.lanes.length, rng: s.rng, memory: s.memory });
     fresh._subs = [];
     Object.keys(fresh).forEach(function (k) { s[k] = fresh[k]; });
     // keep the SAME object identity so renderer/tests hold valid references; rng shared intentionally
@@ -315,6 +338,8 @@
     TARGET_WEIGHT_DEFAULT: TARGET_WEIGHT_DEFAULT, pickTarget: pickTarget,
     speedFor: speedFor, createState: createState, update: update,
     landingRow: landingRow, learning: learning,
+    // MISHIMA-STEAL-2: spaced-repetition gap used for verb weighting (tests read it directly)
+    srGap: srGap,
     // RULES-001 §7: subscribe to the named event queue; returns an unsubscribe fn.
     onEvent: function (s, fn) { s._subs.push(fn); return function () { s._subs = s._subs.filter(function (f) { return f !== fn; }); }; }
   };

@@ -571,5 +571,63 @@ t("MISHIMA-FIX-2 §2: initial lanes never duplicate a verb", () => {
   }
 });
 
+// ---------- MISHIMA-STEAL-2: spaced repetition ----------
+t("STEAL-2 §A: srGap — lifetime memory biases, session gap wins, clamps", () => {
+  assert(E.srGap({}, {}, "читать") === 0, "no history = gap 0");
+  assert(E.srGap({ читать: { wrong: 4, correct: 0 } }, {}, "читать") === 6, "lifetime gap clamps at 6");
+  assert(E.srGap({ читать: { wrong: 2, correct: 2 } }, {}, "читать") === 0, "even lifetime = gap 0");
+  // session wrong beats an even lifetime: (1-0)*2+1 = 3 > 0
+  assert(E.srGap({ читать: { wrong: 2, correct: 2 } }, { читать: { wrong: 1, correct: 0 } }, "читать") === 3, "session wrong should out-weigh even lifetime");
+  assert(E.srGap({}, { писать: { wrong: 1, correct: 0 } }, "писать") === 3, "fresh wrong = 2+1");
+});
+
+t("STEAL-2 §A: weak verbs from LIFETIME memory appear far more often", () => {
+  const memory = { писать: { wrong: 3, correct: 0 } };   // ONE weak verb
+  let hits = 0, draws = 0;
+  for (let seed = 300; seed < 340; seed++) {
+    const s = E.createState({ data, seed, memory });
+    for (const l of s.lanes) { draws++; if (l.verb.infinitive === "писать") hits++; }
+  }
+  // weight 7 vs 29×1 → ~19% share vs 1/30 ≈ 3% chance baseline
+  const share = hits / draws;
+  assert(share > 0.10, `писать share ${share.toFixed(3)} too low (${hits}/${draws}) — lifetime bias not working`);
+  assert(share < 0.45, `писать share ${share.toFixed(3)} too high — clamp broken?`);
+});
+
+t("STEAL-2 §B: correct + wrong answers write through to lifetime memory", () => {
+  const memory = { читать: { wrong: 1, correct: 0 } };
+  const s = E.createState({ data, seed: 77, memory });
+  const evC = landOnce(s, true);
+  assert(memory[evC.ev.verb] && memory[evC.ev.verb].correct >= 1, "memory not written on correct");
+  const before = memory[evC.ev.verb] ? memory[evC.ev.verb].wrong : 0;
+  const evW = landOnce(s, false);
+  const w = memory[evW.ev.verb];
+  assert(w && w.wrong >= before + 1, "memory not written on wrong");
+  assert(s.reviewState[evW.ev.verb] && s.reviewState[evW.ev.verb].wrong >= 1, "session reviewState missed");
+});
+
+t("STEAL-2 §B: restart inherits the lifetime memory", () => {
+  const s = E.createState({ data, seed: 78, memory: { читать: { wrong: 2, correct: 1 } } });
+  landOnce(s, true);
+  landOnce(s, false);
+  // real over + restart through the engine's own input route
+  let guard = 0;
+  while (s.status === "running" && guard++ < 200) landOn(s, null);
+  assert(s.status === "over", "never reached game over");
+  const refBefore = s.memory;
+  assert(refBefore !== null, "memory lost before restart");
+  E.update(s, { restart: true }, 0);
+  assert(s.memory === refBefore, "memory not carried through restartInto");
+  assert(s.status === "running", "restart did not resume");
+});
+
+t("STEAL-2 §B: memory is never null-crash (createState without memory option)", () => {
+  const s = mkState(91);
+  assert(s.memory === null, "expected null memory default");
+  landOnce(s, true);
+  landOnce(s, false);
+  assert(s.status === "running" || s.status === "over", "crash with null memory");
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

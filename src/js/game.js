@@ -23,6 +23,29 @@
   var audioCtx = null;
   var feedbackShownAt = 0, lastFeedbackText = "", HOLD_MS = 2500;
 
+  // ---------- MISHIMA-STEAL-2: spaced repetition across sessions ----------
+  // Lifetime per-verb accuracy in localStorage. The engine reads `memory` when weighting
+  // verb picks, writes through on every answer; we save the map after each answer.
+  // Guards: file://, private mode, quota — any failure degrades to no persistence.
+  var SR_KEY = "padezh.sr.v1";
+  function srLoad() {
+    try {
+      var raw = window.localStorage.getItem(SR_KEY);
+      if (!raw) return null;
+      var obj = JSON.parse(raw);
+      if (!obj || typeof obj !== "object") return null;
+      return obj;   // { infinitive: {wrong, correct} } — engine validates counts on write
+    } catch (err) { return null; }
+  }
+  function srSave() {
+    if (!state || !state.memory) return;
+    try { window.localStorage.setItem(SR_KEY, JSON.stringify(state.memory)); }
+    catch (err) { /* quota/private mode — session memory still works */ }
+  }
+  function srClear() {
+    try { window.localStorage.removeItem(SR_KEY); } catch (err) { /* ignore */ }
+  }
+
   // ---------- sounds (Web Audio, no files, original 8-bit voices) ----------
   function tone(freq, start, dur, type, vol) {
     if (!audioCtx) return;
@@ -368,6 +391,8 @@
     var evs = state.events; state.events = [];
     evs.forEach(function (e) {
       if (SFX[e.ev]) playSfx(e.ev);
+      // MISHIMA-STEAL-2 §C: persist the lifetime memory map after every answer (cheap — 30 verbs)
+      if (e.ev === "answerCorrect" || e.ev === "answerWrong") srSave();
       if (e.ev === "answerCorrect" || e.ev === "answerWrong") {
         var d = laneEls[e.lane];
         if (d && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -535,12 +560,13 @@
   window.PadezhGame = {
     start: function (levelData) {
       var laneCount = window.matchMedia("(min-width: 900px)").matches ? 5 : 3;
-      state = E.createState({ data: levelData, laneCount: laneCount });
+      state = E.createState({ data: levelData, laneCount: laneCount, memory: srLoad() || {} });
       gameoverEl.hidden = true;
       lastTs = 0;
       requestAnimationFrame(frame);   // `frame` is the rAF loop function
     },
-    _state: function () { return state; }
+    _state: function () { return state; },
+    _srClear: srClear   // debug/undo hatch for manual testing
   };
   window.PadezhDataLoader.loadLevel(window.PADEZH_LEVELS[0], function (levelData) {
     window.PadezhGame.start(levelData);
