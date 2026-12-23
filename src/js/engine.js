@@ -13,6 +13,7 @@
   var LEARN_PAUSE_ON = 3.0;   // TUNE §2: Hints ON  -> 3.0s (glosses need reading time)
   var LEARN_PAUSE_OFF = 1.5;  //               OFF -> 1.5s
   var STREAK_ROW_CLEAR = 5;   // RULES-001 §3: every N in a row clears bottom mistake row + bonus
+  var FREEZE_MAX = 1;       // MISHIMA-GAMIFY-1: one freeze charge per session; recharges at every milestone
   var ROW_CLEAR_BONUS = 3;
   var ENDINGS = ["л", "ла", "ло", "ли"];
   var ENDING_KEYS = ["m", "f", "n", "pl"]; // index-aligned with ENDINGS
@@ -99,6 +100,7 @@
       block: null,                     // {lane, y, endingIdx}
       nextEndingIdx: 0,
       score: 0, streak: 0, level: 1, clears: 0,
+      freezes: FREEZE_MAX, bestStreak: 0,   // MISHIMA-GAMIFY-1: freeze charge + session best streak
       reviewState: {},                 // RULES-001 §5: infinitive -> {wrong, correct}
       learnUntil: 0,                   // sim-time gravity freeze until (RULES-001 §4)
       learnPauseS: LEARN_PAUSE_OFF,    // set by the UI from the hints toggle (TUNE §2)
@@ -188,6 +190,7 @@
     if (key === lane.target) {
       var word = lane.verb.past_stem + ending;
       s.score += 1; s.streak += 1; s.clears += 1;
+      if (s.streak > s.bestStreak) s.bestStreak = s.streak;   // MISHIMA-GAMIFY-1 §B
       // FIX-002 §2: exactly one mark — "✓ она (she) → -ла"
       // MISHIMA-FIX-2 §1 (SPEC-001:31/:51): the formed word leads the line — "✓ читала — она (she) → -ла"
       s.feedback = { text: "✓ " + word + " — " + pron + " (" + PRONOUNS_EN[lane.target] + ") → -" + ending, correct: true, at: s.time };
@@ -220,6 +223,8 @@
         }
         s.score += ROW_CLEAR_BONUS;
         emit(s, "rowCleared", { lanes: cleared, bonus: ROW_CLEAR_BONUS });
+        // MISHIMA-GAMIFY-1 §A: the milestone also recharges the freeze charge.
+        if (s.freezes < FREEZE_MAX) { s.freezes = FREEZE_MAX; emit(s, "freezeRecharged", {}); }
       }
 
       s.justAnswered = lane.verb.infinitive;   // MISHIMA-FIX-2 §2b
@@ -228,7 +233,13 @@
       var newLevel = 1 + Math.floor(s.clears / SCORE_PER_LEVEL);
       if (newLevel > s.level) { s.level = newLevel; emit(s, "levelUp", { level: newLevel }); }
     } else {
-      s.streak = 0;
+      // MISHIMA-GAMIFY-1 §A: the first wrong answer spends the freeze charge — the streak
+      // SURVIVES (the mistake block still lands; only the number is protected). A second
+      // wrong answer with the charge spent resets it. Duolingo freeze pattern: forgiveness
+      // lowers the anxiety that causes streak-cliff abandonment.
+      var froze = false;
+      if (s.freezes > 0 && s.streak > 0) { s.freezes -= 1; froze = true; emit(s, "streakFrozen", { streak: s.streak, froze: true }); }
+      else { s.streak = 0; emit(s, "streakFrozen", { streak: s.streak, froze: false }); }
       // RULES-001 §1: mistake block stores BOTH the wrong ending and the correct ending.
       var correctForm = lane.verb.forms[ENDING_KEYS[tk]];
       lane.pile.push({ wrong: ending, correct: correctEnding });
@@ -236,7 +247,7 @@
       rstate.wrong += 1;
       s.review.push({ infinitive: lane.verb.infinitive, wrongEnding: ending, correct: correctForm });
       // FIX-002 §2: single leading mark — "✗ он (he) → -л. You chose -ла"  (never both marks)
-      s.feedback = { text: "✗ " + pron + " (" + PRONOUNS_EN[lane.target] + ") → -" + correctEnding + ". You chose -" + ending, correct: false, at: s.time };
+      s.feedback = { text: "✗ " + pron + " (" + PRONOUNS_EN[lane.target] + ") → -" + correctEnding + ". You chose -" + ending + (froze ? "  ❄ серия заморожена" : ""), correct: false, at: s.time };
       emit(s, "answerWrong", { lane: s.block.lane, verb: lane.verb.infinitive, ending: ending, correctEnding: correctEnding });
 
       if (lane.pile.length >= PILE_LIMIT) {
@@ -299,7 +310,7 @@
   global.PadezhEngine = {
     BOARD_ROWS: BOARD_ROWS, PILE_LIMIT: PILE_LIMIT, FIXED_DT: FIXED_DT,
     LEARN_PAUSE_ON: LEARN_PAUSE_ON, LEARN_PAUSE_OFF: LEARN_PAUSE_OFF,
-    STREAK_ROW_CLEAR: STREAK_ROW_CLEAR,
+    STREAK_ROW_CLEAR: STREAK_ROW_CLEAR, FREEZE_MAX: FREEZE_MAX,
     ENDINGS: ENDINGS, ENDING_KEYS: ENDING_KEYS, PRONOUNS: PRONOUNS,
     TARGET_WEIGHT_DEFAULT: TARGET_WEIGHT_DEFAULT, pickTarget: pickTarget,
     speedFor: speedFor, createState: createState, update: update,

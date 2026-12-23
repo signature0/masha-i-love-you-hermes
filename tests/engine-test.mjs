@@ -110,6 +110,9 @@ t("restart resets everything", () => {
   assert(s.lanes.every(l => l.pile.length === 0), "piles not cleared");
   assert(s.block.y === 0, "block not respawned at top");
   assert(s.review.length === 0, "review not cleared");
+  // MISHIMA-GAMIFY-1 §B: engine resets bestStreak (clean slate); game.js doRestart()
+  // carries the higher value across — asserted at the browser layer, not here.
+  assert(s.bestStreak === 0 && s.freezes === E.FREEZE_MAX, "bestStreak/freezes not reset on restart");
 });
 
 // CLEANUP-001 §1: correct answer removes exactly ONE block from that lane's pile.
@@ -271,17 +274,57 @@ t("FIX §2: feedback has exactly one mark, correct format both kinds", () => {
   assert((ct.match(/[✓✗]/g) || []).length === 1, "more than one mark on correct line");
 });
 
-t("RULES §1: wrong adds a mistake block storing wrong AND correct endings; streak resets", () => {
+t("RULES §1 + MISHIMA-GAMIFY-1 §A: wrong adds a mistake block; freeze spends first, streak survives", () => {
   const s = mkState(41);
   s.streak = 3;
   const laneIdx = s.block.lane;
   const tgt = s.lanes[laneIdx].target;
+  let frozen = null;
+  const off = E.onEvent(s, (e) => { if (e.ev === "streakFrozen") frozen = e; });
   landOnce(s, false);
+  off();
   const cell = s.lanes[laneIdx].pile[0];
   assert(cell && cell.wrong && cell.correct, `mistake block missing fields: ${JSON.stringify(cell)}`);
   assert(E.ENDING_KEYS[E.ENDINGS.indexOf(cell.correct)] === tgt, "stored correct ending != lane target");
   assert(cell.wrong !== cell.correct, "wrong==correct on a wrong answer");
-  assert(s.streak === 0, "streak not reset");
+  // GAMIFY §A: charge spent, streak protected, event fired, feedback annotated
+  assert(s.freezes === 0, `freezes ${s.freezes}, expected 0 after spend`);
+  assert(s.streak === 3, `streak ${s.streak}, expected 3 (frozen, not reset)`);
+  assert(frozen && frozen.streak === 3, "streakFrozen event missing or wrong streak");
+  assert(/❄ серия заморожена$/.test(s.feedback.text), `freeze note missing: ${s.feedback.text}`);
+  // second wrong with charge spent: real reset
+  waitOutLearn(s);
+  landOnce(s, false);
+  assert(s.freezes === 0 && s.streak === 0, "second wrong did not reset streak");
+});
+
+t("MISHIMA-GAMIFY-1 §B: bestStreak tracks the run high and survives restart via doRestart carry", () => {
+  const s = mkState(71);
+  for (let n = 0; n < 3; n++) landOnce(s, true);
+  assert(s.bestStreak === 3, `bestStreak ${s.bestStreak}, expected 3`);
+  landOnce(s, true); landOnce(s, true);   // 5 in a row
+  assert(s.bestStreak === 5 && s.streak === 5, `bestStreak ${s.bestStreak} / streak ${s.streak}`);
+  s.streak = 2;   // simulate a reset without restart (freeze spent path)
+  landOnce(s, true);
+  assert(s.bestStreak === 5, `bestStreak regressed to ${s.bestStreak}`);
+});
+
+t("MISHIMA-GAMIFY-1 §A: milestone (row clear) recharges the freeze charge", () => {
+  const s = mkState(72);
+  // spend the charge
+  s.streak = 1;
+  waitOutLearn(s);
+  landOnce(s, false);            // freeze spent here
+  assert(s.freezes === 0, "charge not spent");
+  waitOutLearn(s);
+  let recharged = 0;
+  const off = E.onEvent(s, (e) => { if (e.ev === "freezeRecharged") recharged++; });
+  // now land 4 more corrects -> streak 5 -> row clear -> recharge
+  for (let n = 0; n < 4; n++) { waitOutLearn(s); landOnce(s, true); }
+  off();
+  assert(s.streak === 5, `streak ${s.streak}, expected 5`);
+  assert(recharged === 1, `freezeRecharged fired ${recharged} times, expected 1`);
+  assert(s.freezes === E.FREEZE_MAX, `freezes ${s.freezes}, expected recharge to ${E.FREEZE_MAX}`);
 });
 
 t("RULES §2: correct removes the TOP mistake block of that lane only", () => {

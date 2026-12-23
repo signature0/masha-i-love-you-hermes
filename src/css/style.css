@@ -528,3 +528,26 @@ button { font-family: var(--body); }
 @media (prefers-reduced-motion: reduce) {
   .lane.shake { animation: none; }
 }
+
+/* ---------- MISHIMA-GAMIFY-1: freeze pill + best streak ---------- */
+.freeze-pill {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 13px;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(122, 191, 255, 0.16);
+  color: #9fd0ff;
+  transition: opacity var(--t-normal) var(--ease-out), transform var(--t-normal) var(--ease-spring);
+}
+.freeze-pill.spent { opacity: 0.3; filter: grayscale(1); }
+.freeze-pill.frzpop { animation: frzpop 0.45s var(--ease-spring); }
+@keyframes frzpop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.35); }
+  100% { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .freeze-pill.frzpop { animation: none; }
+}

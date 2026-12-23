@@ -39,6 +39,8 @@
     answerWrong:    function () { tone(220, 0, 0.18, "sawtooth", 0.1); tone(160, 0.09, 0.18, "sawtooth", 0.1); },
     mistakeCleared: function () { tone(1046, 0, 0.06, "square", 0.07); },
     rowCleared:     function () { [784, 988].forEach(function (f, i) { tone(f, i * 0.08, 0.1, "square"); }); },
+    streakFrozen:    function () { tone(1318, 0, 0.07, "triangle", 0.09); tone(988, 0.06, 0.12, "triangle", 0.07); },
+    freezeRecharged: function () { [659, 880, 1318].forEach(function (f, i) { tone(f, i * 0.07, 0.09, "triangle", 0.07); }); },
     gameOver:       function () { [392, 330, 262, 196].forEach(function (f, i) { tone(f, i * 0.22, 0.28, "square", 0.1); }); },
     levelUp:        function () { [523, 784, 1046].forEach(function (f, i) { tone(f, i * 0.09, 0.12, "square"); }); tone(1046, 0.3, 0.25, "square"); }
   };
@@ -191,6 +193,7 @@
         ctx.fill();
       }
     }
+    drawBurst();   // MISHIMA-GAMIFY-1 §C: milestone particles (last, on top)
   }
 
   // ---------- HUD / feedback: also state-driven, never undefined ----------
@@ -198,7 +201,10 @@
     score: document.getElementById("score"),
     streak: document.getElementById("streak"),
     pileMax: document.getElementById("pile-max"),
-    next: document.getElementById("next-preview")
+    next: document.getElementById("next-preview"),
+    freeze: document.getElementById("freeze-pill"),
+    best: document.getElementById("best-board"),
+    bestVal: document.getElementById("best-streak")
   };
   var lastVals = { score: null, streak: null, pileMax: null };
   function popVal(el, v, key) {
@@ -210,10 +216,44 @@
   var hapticMq = window.matchMedia("(pointer: coarse)");
   function haptic(pat) { if (hapticMq.matches && navigator.vibrate) { try { navigator.vibrate(pat); } catch (e) {} } }
 
+  // MISHIMA-GAMIFY-1: canvas particle burst on streak milestones (row clear == every 5).
+  // Informational feedback — overjustification-safe (droxey gamification: praise/progress
+  // signals don't erode intrinsic motivation the way point payments do).
+  var burstParts = [];
+  function spawnBurst(x, y) {
+    if (sqAnimOff()) return;
+    for (var i = 0; i < 16; i++) {
+      var a = (Math.PI * 2 * i) / 16 + Math.random() * 0.4;
+      burstParts.push({ x: x, y: y, vx: Math.cos(a) * (1.2 + Math.random() * 2.2), vy: Math.sin(a) * (1.2 + Math.random() * 2.2) - 1.4, t0: performance.now(), c: i % 3 === 0 ? "#ffd166" : "#C1121F" });
+    }
+  }
+  function drawBurst() {
+    if (!burstParts.length) return;
+    var nowB = performance.now();
+    burstParts = burstParts.filter(function (pt) {
+      var age = (nowB - pt.t0) / 550;
+      if (age >= 1) return false;
+      pt.x += pt.vx; pt.y += pt.vy; pt.vy += 0.14;
+      ctx.globalAlpha = 1 - age;
+      ctx.fillStyle = pt.c;
+      var sz = Math.max(2, Math.round(4 * (1 - age * 0.6) * (window.devicePixelRatio || 1)));
+      ctx.fillRect(pt.x, pt.y, sz, sz);
+      ctx.globalAlpha = 1;
+      return true;
+    });
+  }
+
   function syncHud() {
     var s = state;
     hud.score.textContent = String(s.score);
     hud.streak.textContent = String(s.streak);
+    // MISHIMA-GAMIFY-1 §A/§B: freeze charge pill + personal best streak.
+    if (hud.freeze) {
+      hud.freeze.hidden = false;
+      hud.freeze.classList.toggle("spent", s.freezes === 0);
+      hud.freeze.title = s.freezes > 0 ? "Заморозка серии: готова" : "Заморозка: израсходована";
+    }
+    if (hud.best && s.bestStreak > 0) { hud.best.hidden = false; hud.bestVal.textContent = String(s.bestStreak); }
     // CLEANUP-001 §1: game over = ANY LANE reaches the limit -> meter shows the tallest lane
     var maxLane = 0;
     for (var i = 0; i < s.lanes.length; i++) maxLane = Math.max(maxLane, s.lanes[i].pile.length);
@@ -289,6 +329,16 @@
       // MISHIMA-APPLE: haptics on mobile — light tick for ✓, double nub for ✗
       if (e.ev === "answerCorrect") haptic(12);
       if (e.ev === "answerWrong") haptic([10, 40, 10]);
+      // MISHIMA-GAMIFY-1 §A: freeze spent — soft single-nub variant, pill pops then dims.
+      if (e.ev === "streakFrozen") {
+        if (e.froze) {
+          haptic([8, 30, 8]);
+          if (hud.freeze && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            hud.freeze.classList.remove("frzpop"); void hud.freeze.offsetWidth; hud.freeze.classList.add("frzpop");
+          }
+        }
+      }
+      if (e.ev === "freezeRecharged") haptic(12);
       if (e.ev === "gameOver") {
         finalScoreEl.textContent = "СЧЁТ: " + state.score;
         gameoverEl.hidden = false;
@@ -297,11 +347,15 @@
         laneEls[e.lane].classList.add("flash");
         setTimeout(function () { laneEls[e.lane] && laneEls[e.lane].classList.remove("flash"); }, 400);
       }
-      if (e.ev === "rowCleared") (e.lanes || []).forEach(function (li) {
-        if (!laneEls[li]) return;
-        laneEls[li].classList.add("flash");
-        setTimeout(function () { laneEls[li] && laneEls[li].classList.remove("flash"); }, 400);
-      });
+      if (e.ev === "rowCleared") {
+        (e.lanes || []).forEach(function (li) {
+          if (!laneEls[li]) return;
+          laneEls[li].classList.add("flash");
+          setTimeout(function () { laneEls[li] && laneEls[li].classList.remove("flash"); }, 400);
+        });
+        // MISHIMA-GAMIFY-1 §C: milestone burst from the top center of the stage.
+        spawnBurst(canvas.width / 2, canvas.height * 0.12);
+      }
       if (e.ev === "restart" || e.ev === "resume") gameoverEl.hidden = true;
     });
     // MISHIMA-FIX-2 §3: the formed word lives exactly as long as the block that answered —
@@ -331,7 +385,12 @@
   }
   function doPause() { if (state.status === "running") { E.update(state, { pause: true }, 0); setPauseLabel(true); } }
   function doResume() { if (state.status === "paused") { E.update(state, { resume: true }, 0); setPauseLabel(false); } }
-  function doRestart() { E.update(state, { restart: true }, 0); gameoverEl.hidden = true; setPauseLabel(false); syncReview(); lastFeedbackText = ""; feedbackShownAt = 0; }
+  function doRestart() {
+    var bestBefore = state ? state.bestStreak : 0;
+    E.update(state, { restart: true }, 0);
+    if (state.bestStreak < bestBefore) state.bestStreak = bestBefore;   // MISHIMA-GAMIFY-1 §B: best survives restart
+    gameoverEl.hidden = true; setPauseLabel(false); syncReview(); lastFeedbackText = ""; feedbackShownAt = 0;
+  }
 
   // keydown = discrete edge input (engine treats one object as one action)
   document.addEventListener("keydown", function (e) {
