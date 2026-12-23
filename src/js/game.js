@@ -11,6 +11,9 @@
   var gameoverEl = document.getElementById("gameover");
   var finalScoreEl = document.getElementById("final-score");
   var reviewListEl = document.getElementById("review-list");
+  var goStatsEl = document.getElementById("go-stats");
+  var goReviewEl = document.getElementById("go-review");
+  var goReviewListEl = document.getElementById("go-review-list");
 
   var PRONOUNS_EN = { m: "he", f: "she", n: "it", pl: "they" };
   var state = null;
@@ -290,6 +293,61 @@
     // MISHIMA-UX: the bar states both outcomes — green tint for ✓, red tint for ✗
     feedbackEl.classList.toggle("wrong", fb.correct === false && visible.length > 0);
   }
+  // MISHIMA-STEAL-1: game-over review — the mistakes the engine already logged,
+  // shown as full forms with the wrong ending struck through (Verbo mío pattern).
+  function verbByInfinitive(inf) {
+    var verbs = (state && state.data && state.data.verbs) || [];
+    for (var i = 0; i < verbs.length; i++) if (verbs[i].infinitive === inf) return verbs[i];
+    return null;
+  }
+  function syncGoReview() {
+    if (!goReviewEl || !goReviewListEl) return;
+    goReviewListEl.innerHTML = "";
+    if (!state || !state.review || state.review.length === 0) { goReviewEl.hidden = true; return; }
+    // aggregate per verb, most recent wrong ending last; cap at 5
+    var agg = {}, order = [];
+    state.review.forEach(function (r) {
+      if (!agg[r.infinitive]) { agg[r.infinitive] = { wrong: r.wrongEnding, correct: r.correct, n: 0 }; order.push(r.infinitive); }
+      agg[r.infinitive].wrong = r.wrongEnding; agg[r.infinitive].correct = r.correct; agg[r.infinitive].n += 1;
+    });
+    order.slice(-5).forEach(function (inf) {
+      var a = agg[inf];
+      var v = verbByInfinitive(inf);
+      var li = document.createElement("li");
+      var head = document.createElement("span");
+      head.className = "gor-head";
+      head.textContent = inf + (v && v.meaning_en ? " — " + v.meaning_en : "") + (a.n > 1 ? " ×" + a.n : "");
+      li.appendChild(head);
+      var forms = document.createElement("span");
+      forms.className = "gor-forms";
+      var stem = v ? v.past_stem : "";
+      var w = document.createElement("span"); w.className = "gor-wrong"; w.textContent = stem + a.wrong;
+      var arrow = document.createElement("span"); arrow.className = "gor-arrow"; arrow.textContent = "→";
+      var c = document.createElement("span"); c.className = "gor-correct"; c.textContent = a.correct;
+      forms.appendChild(w); forms.appendChild(arrow); forms.appendChild(c);
+      li.appendChild(forms);
+      goReviewListEl.appendChild(li);
+    });
+    goReviewEl.hidden = false;
+  }
+  function syncGoStats() {
+    if (!goStatsEl || !state) return;
+    goStatsEl.innerHTML = "";
+    var answered = 0, wrong = 0;
+    state.review.forEach(function () { wrong += 1; });
+    // best-effort: engine logs review per wrong answer; accuracy needs correct count too
+    var total = state.reviewTotal != null ? state.reviewTotal : null;
+    var chips = [];
+    if (wrong > 0) chips.push({ t: "ОШИБОК: " + wrong, cls: "bad" });
+    if (state.bestStreak > 0) chips.push({ t: "ЛУЧШАЯ СЕРИЯ: " + state.bestStreak, cls: "" });
+    chips.forEach(function (ch) {
+      var sp = document.createElement("span");
+      sp.className = "go-chip" + (ch.cls ? " " + ch.cls : "");
+      sp.textContent = ch.t;
+      goStatsEl.appendChild(sp);
+    });
+  }
+
   function syncReview() {
     if (!reviewListEl) return;
     reviewListEl.innerHTML = "";
@@ -341,6 +399,8 @@
       if (e.ev === "freezeRecharged") haptic(12);
       if (e.ev === "gameOver") {
         finalScoreEl.textContent = "СЧЁТ: " + state.score;
+        syncGoStats();
+        syncGoReview();
         gameoverEl.hidden = false;
       }
       if (e.ev === "mistakeCleared" && laneEls[e.lane]) {

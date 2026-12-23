@@ -485,6 +485,52 @@ button { font-family: var(--body); }
 @media (hover: hover) { #gameover button:hover { filter: brightness(1.1); } }
 #gameover button:active { transform: scale(0.97); }
 
+/* ---------- MISHIMA-STEAL-1: game-over review (Verbo mío pattern) ---------- */
+#go-stats { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+.go-chip {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--bg-3);
+  color: var(--muted);
+}
+.go-chip.bad { color: var(--danger); }
+#go-review {
+  margin-top: 16px;
+  text-align: left;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.go-review-title {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+  font-family: var(--display);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cream);
+  margin-bottom: 10px;
+}
+.go-review-title .gloss { font-size: 11px; font-weight: 400; text-transform: none; letter-spacing: 0.02em; color: var(--muted); }
+#go-review-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+#go-review-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--bg-3);
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+.gor-head { font-size: 13px; font-weight: 600; color: var(--muted); }
+.gor-forms { font-size: 16px; font-weight: 700; font-family: var(--display); }
+.gor-wrong { color: var(--danger); text-decoration: line-through; text-decoration-thickness: 2px; }
+.gor-arrow { color: var(--muted); margin: 0 8px; font-weight: 400; }
+.gor-correct { color: var(--ok); }
+
 @media (max-width: 390px) {
   #frame { padding: 10px; }
   #controls button { padding: 16px 0; }

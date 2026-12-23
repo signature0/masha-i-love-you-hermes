@@ -1,0 +1,548 @@
+/* ENGINE-001 §2/§3/§4/§5: browser layer. Renderer reads ONLY engine state;
+ * sounds are pure Web Audio; hints toggle flips one class on #frame. */
+(function () {
+  "use strict";
+  var E = window.PadezhEngine;
+  var canvas = document.getElementById("stage");
+  var ctx = canvas.getContext("2d");
+  var frameEl = document.getElementById("frame");
+  var feedbackEl = document.getElementById("feedback-bar");
+  var lanesEl = document.getElementById("lanes");
+  var gameoverEl = document.getElementById("gameover");
+  var finalScoreEl = document.getElementById("final-score");
+  var reviewListEl = document.getElementById("review-list");
+  var goStatsEl = document.getElementById("go-stats");
+  var goReviewEl = document.getElementById("go-review");
+  var goReviewListEl = document.getElementById("go-review-list");
+
+  var PRONOUNS_EN = { m: "he", f: "she", n: "it", pl: "they" };
+  var state = null;
+  var laneEls = [];
+  var lastTs = 0;
+  var soundOn = false;
+  var audioCtx = null;
+  var feedbackShownAt = 0, lastFeedbackText = "", HOLD_MS = 2500;
+
+  // ---------- sounds (Web Audio, no files, original 8-bit voices) ----------
+  function tone(freq, start, dur, type, vol) {
+    if (!audioCtx) return;
+    var t0 = audioCtx.currentTime + start;
+    var osc = audioCtx.createOscillator();
+    var g = audioCtx.createGain();
+    osc.type = type || "square";
+    osc.frequency.setValueAtTime(freq, t0);
+    g.gain.setValueAtTime(vol == null ? 0.12 : vol, t0);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+    osc.connect(g); g.connect(audioCtx.destination);
+    osc.start(t0); osc.stop(t0 + dur + 0.02);
+  }
+  var SFX = {
+    rotate:         function () { tone(880, 0, 0.05, "square", 0.06); },
+    answerCorrect:  function () { [523, 659, 784].forEach(function (f, i) { tone(f, i * 0.07, 0.09, "square"); }); },
+    answerWrong:    function () { tone(220, 0, 0.18, "sawtooth", 0.1); tone(160, 0.09, 0.18, "sawtooth", 0.1); },
+    mistakeCleared: function () { tone(1046, 0, 0.06, "square", 0.07); },
+    rowCleared:     function () { [784, 988].forEach(function (f, i) { tone(f, i * 0.08, 0.1, "square"); }); },
+    streakFrozen:    function () { tone(1318, 0, 0.07, "triangle", 0.09); tone(988, 0.06, 0.12, "triangle", 0.07); },
+    freezeRecharged: function () { [659, 880, 1318].forEach(function (f, i) { tone(f, i * 0.07, 0.09, "triangle", 0.07); }); },
+    gameOver:       function () { [392, 330, 262, 196].forEach(function (f, i) { tone(f, i * 0.22, 0.28, "square", 0.1); }); },
+    levelUp:        function () { [523, 784, 1046].forEach(function (f, i) { tone(f, i * 0.09, 0.12, "square"); }); tone(1046, 0.3, 0.25, "square"); }
+  };
+  function playSfx(name) { if (soundOn && SFX[name]) { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); SFX[name](); } }
+
+  // ---------- lane cards (rebuilt only when a lane's verb changes) ----------
+  function laneCard(lane) {
+    var div = document.createElement("div");
+    div.className = "lane";
+    function add(cls, txt) { var s = document.createElement("span"); s.className = cls; s.textContent = txt; div.appendChild(s); }
+    add("pronoun", E.PRONOUNS[lane.target]);
+    add("gloss pronoun-gloss", PRONOUNS_EN[lane.target]);
+    add("stem", lane.verb.past_stem + "-___");
+    if (lane.verb.meaning_en) add("gloss meaning-gloss", lane.verb.meaning_en);
+    return div;
+  }
+  // MISHIMA-FIX-2 §3: while a correct answer is on the feedback bar, the lane card it belongs
+  // to shows the FULL formed word (SPEC-001:51 "forms the full word visibly") instead of the
+  // stem+gap; it reverts to stem+___ when the next block spawns.
+  var formedLane = -1, formedWord = "", formedBlock = null;
+  // MISHIMA-APPLE: landing squash — engine locks at row landingRow(); game watches pile growth.
+  var squashLanes = {};   // laneIdx -> {t0, row}
+  var prevPiles = [];
+  function setFormedWord(laneIdx, word) {
+    formedLane = laneIdx; formedWord = word; formedBlock = state.block;
+    var d = laneEls[laneIdx];
+    if (!d) return;
+    var stemEl = d.querySelector(".stem");
+    if (stemEl) { stemEl.textContent = word; stemEl.classList.add("formed"); }
+  }
+  function clearFormedWord() {
+    if (formedLane < 0) return;
+    var d = laneEls[formedLane];
+    if (d) {
+      var stemEl = d.querySelector(".stem");
+      if (stemEl) { stemEl.textContent = state.lanes[formedLane].verb.past_stem + "-___"; stemEl.classList.remove("formed"); }
+    }
+    formedLane = -1; formedWord = ""; formedBlock = null;
+  }
+  function syncLaneCards() {
+    while (laneEls.length < state.lanes.length) {
+      var d = laneCard(state.lanes[laneEls.length]);
+      laneEls.push(d); lanesEl.appendChild(d);
+    }
+    for (var i = 0; i < state.lanes.length; i++) {
+      if (laneEls[i].dataset.verb !== state.lanes[i].verb.infinitive + "|" + state.lanes[i].target) {
+        laneEls[i].dataset.verb = state.lanes[i].verb.infinitive + "|" + state.lanes[i].target;
+        var fresh = laneCard(state.lanes[i]);
+        lanesEl.replaceChild(fresh, laneEls[i]);
+        laneEls[i] = fresh;
+        // MISHIMA-FIX-2 §3: a correct answer replenishes the lane verb AND forms the word in
+        // the same frame — the rebuild above would wipe the formed word, so re-apply it.
+        if (formedLane === i && formedWord) {
+          var stemEl = fresh.querySelector(".stem");
+          if (stemEl) { stemEl.textContent = formedWord; stemEl.classList.add("formed"); }
+        }
+      }
+    }
+  }
+
+  // ---------- renderer: reads state only ----------
+  var sqOffMq = window.matchMedia("(prefers-reduced-motion: reduce)");
+  function sqAnimOff() { return sqOffMq.matches; }
+  // CLEANUP-001 §2: back the canvas at devicePixelRatio for crisp blocks/text.
+  function fitCanvas() {
+    var dpr = window.devicePixelRatio || 1;
+    var cssW = canvas.clientWidth, cssH = canvas.clientHeight;
+    if (!cssW || !cssH) return;
+    var w = Math.round(cssW * dpr), h = Math.round(cssH * dpr);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  }
+  // CLEANUP-001 §2: cells are squares of lane width; BOARD_ROWS still bounds physics.
+  function draw() {
+    fitCanvas();
+    // FIX-002 §1: tile height = board height / (PILE_LIMIT + 2), width = lane width.
+    var s = state, W = canvas.width, H = canvas.height, cw = W / s.lanes.length,
+        ch = H / (E.PILE_LIMIT + 2);
+    ctx.fillStyle = "#1e1e22"; ctx.fillRect(0, 0, W, H);
+    // MISHIMA-DESIGN: alternating lane tint — the board reads as lanes, not a page.
+    for (var li = 0; li < s.lanes.length; li += 2) {
+      ctx.fillStyle = "rgba(244,236,220,0.028)";
+      ctx.fillRect(li * cw, 0, cw, H);
+    }
+    // CLEANUP-001 §3: faint lane dividers only — no horizontal grid lines.
+    ctx.strokeStyle = "rgba(244,236,220,0.10)"; ctx.lineWidth = Math.max(1, Math.round(2 * (window.devicePixelRatio || 1)));
+    for (var i = 1; i < s.lanes.length; i++) { ctx.beginPath(); ctx.moveTo(i * cw, 0); ctx.lineTo(i * cw, H); ctx.stroke(); }
+    // MISHIMA-DESIGN: recessed-well edge shading (top + sides)
+    ctx.fillStyle = "rgba(0,0,0,0.30)";
+    ctx.fillRect(0, 0, W, Math.max(2, Math.round(3 * (window.devicePixelRatio || 1))));
+    ctx.fillRect(0, 0, Math.max(2, Math.round(3 * (window.devicePixelRatio || 1))), H);
+    ctx.fillRect(W - Math.max(2, Math.round(3 * (window.devicePixelRatio || 1))), 0, Math.max(2, Math.round(3 * (window.devicePixelRatio || 1))), H);
+    // CLEANUP-001 §2: blocks are squares sized to the lane width — never stretched bars.
+    // MISHIMA-DESIGN: beveled pieces — light top/left, dark bottom/right, soft drop shadow.
+    function block(x, y, text, color, squash) {
+      var fs = Math.min(cw * 0.26, ch * 0.42);
+      var bx = x + 3, by = y + 3, bw = cw - 6, bh = ch - 6;
+      if (squash) {
+        // damped spring: 0.88 squash -> overshoot 1.03 -> 1
+        var q = squash < 0.55 ? 0.88 + 0.29 * squash : 1.17 - 0.20 * Math.min(1, (squash - 0.55) / 0.45);
+        var cy2 = y + ch / 2, cx2 = x + cw / 2;
+        var bh2 = bh * q, bw2 = bw * (2 - q);
+        bx = cx2 - bw2 / 2; by = (y + ch - 3) - bh2; bw = bw2; bh = bh2;
+        ctx.save();
+      }
+      // drop shadow
+      ctx.fillStyle = "rgba(0,0,0,0.38)";
+      ctx.fillRect(bx + 3, by + 3, bw, bh);
+      // body
+      ctx.fillStyle = color; ctx.fillRect(bx, by, bw, bh);
+      // bevel: light top+left, dark bottom+right
+      var bev = Math.max(2, Math.round(3 * (window.devicePixelRatio || 1)));
+      ctx.fillStyle = "rgba(253,246,234,0.22)";
+      ctx.fillRect(bx, by, bw, bev);
+      ctx.fillRect(bx, by, bev, bh);
+      ctx.fillStyle = "rgba(0,0,0,0.45)";
+      ctx.fillRect(bx, by + bh - bev, bw, bev);
+      ctx.fillRect(bx + bw - bev, by, bev, bh);
+      ctx.fillStyle = "#fdf6ea"; ctx.font = "700 " + Math.round(fs) + "px Inter, system-ui, sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(text, x + cw / 2, y + ch / 2);
+      if (squash) ctx.restore();
+    }
+    // MISHIMA-APPLE: pile grew this frame -> the new top block squashes (damped spring, 260ms)
+    var now = performance.now();
+    for (var li2 = 0; li2 < s.lanes.length; li2++) {
+      var pl = s.lanes[li2].pile.length;
+      if (prevPiles[li2] != null && pl > prevPiles[li2]) {
+        if (!sqAnimOff()) squashLanes[li2] = { t0: now, row: pl - 1 };
+      }
+      prevPiles[li2] = pl;
+    }
+    for (var j = 0; j < s.lanes.length; j++) {
+      var hintsOn = !frameEl.classList.contains("hints-off");
+      var sq = squashLanes[j];
+      var sqAge = sq ? (now - sq.t0) / 260 : 1;
+      if (sq && sqAge >= 1) { delete squashLanes[j]; sq = null; sqAge = 1; }
+      s.lanes[j].pile.forEach(function (cell, k) {
+        // FIX-002 §4: hints ON -> "wrong -> correct"; OFF -> just the wrong ending
+        var label = hintsOn ? "-" + cell.wrong + " \u2192 -" + cell.correct : "-" + cell.wrong;
+        block(j * cw, H - (k + 1) * ch, label, "#6e2731", sq && k === sq.row ? sqAge : 0);
+      });
+    }
+    if (s.status !== "over") {
+      var bx = s.block.lane * cw, by = s.block.y * ch;              // y in tile rows
+      block(bx, by, "-" + E.ENDINGS[s.block.endingIdx], "#C1121F");
+      ctx.fillStyle = "#f4ecdc";
+      for (var d = 0; d < E.ENDINGS.length; d++) {
+        ctx.beginPath();
+        ctx.arc(bx + (cw * (0.25 + 0.17 * d)), by + ch * 0.82, (d === s.block.endingIdx ? 3 : 2) * (window.devicePixelRatio || 1), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    drawBurst();   // MISHIMA-GAMIFY-1 §C: milestone particles (last, on top)
+  }
+
+  // ---------- HUD / feedback: also state-driven, never undefined ----------
+  var hud = {
+    score: document.getElementById("score"),
+    streak: document.getElementById("streak"),
+    pileMax: document.getElementById("pile-max"),
+    next: document.getElementById("next-preview"),
+    freeze: document.getElementById("freeze-pill"),
+    best: document.getElementById("best-board"),
+    bestVal: document.getElementById("best-streak")
+  };
+  var lastVals = { score: null, streak: null, pileMax: null };
+  function popVal(el, v, key) {
+    if (lastVals[key] != null && v !== lastVals[key] && el && !sqOffMq.matches) {
+      el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop");
+    }
+    lastVals[key] = v;
+  }
+  var hapticMq = window.matchMedia("(pointer: coarse)");
+  function haptic(pat) { if (hapticMq.matches && navigator.vibrate) { try { navigator.vibrate(pat); } catch (e) {} } }
+
+  // MISHIMA-GAMIFY-1: canvas particle burst on streak milestones (row clear == every 5).
+  // Informational feedback — overjustification-safe (droxey gamification: praise/progress
+  // signals don't erode intrinsic motivation the way point payments do).
+  var burstParts = [];
+  function spawnBurst(x, y) {
+    if (sqAnimOff()) return;
+    for (var i = 0; i < 16; i++) {
+      var a = (Math.PI * 2 * i) / 16 + Math.random() * 0.4;
+      burstParts.push({ x: x, y: y, vx: Math.cos(a) * (1.2 + Math.random() * 2.2), vy: Math.sin(a) * (1.2 + Math.random() * 2.2) - 1.4, t0: performance.now(), c: i % 3 === 0 ? "#ffd166" : "#C1121F" });
+    }
+  }
+  function drawBurst() {
+    if (!burstParts.length) return;
+    var nowB = performance.now();
+    burstParts = burstParts.filter(function (pt) {
+      var age = (nowB - pt.t0) / 550;
+      if (age >= 1) return false;
+      pt.x += pt.vx; pt.y += pt.vy; pt.vy += 0.14;
+      ctx.globalAlpha = 1 - age;
+      ctx.fillStyle = pt.c;
+      var sz = Math.max(2, Math.round(4 * (1 - age * 0.6) * (window.devicePixelRatio || 1)));
+      ctx.fillRect(pt.x, pt.y, sz, sz);
+      ctx.globalAlpha = 1;
+      return true;
+    });
+  }
+
+  function syncHud() {
+    var s = state;
+    hud.score.textContent = String(s.score);
+    hud.streak.textContent = String(s.streak);
+    // MISHIMA-GAMIFY-1 §A/§B: freeze charge pill + personal best streak.
+    if (hud.freeze) {
+      hud.freeze.hidden = false;
+      hud.freeze.classList.toggle("spent", s.freezes === 0);
+      hud.freeze.title = s.freezes > 0 ? "Заморозка серии: готова" : "Заморозка: израсходована";
+    }
+    if (hud.best && s.bestStreak > 0) { hud.best.hidden = false; hud.bestVal.textContent = String(s.bestStreak); }
+    // CLEANUP-001 §1: game over = ANY LANE reaches the limit -> meter shows the tallest lane
+    var maxLane = 0;
+    for (var i = 0; i < s.lanes.length; i++) maxLane = Math.max(maxLane, s.lanes[i].pile.length);
+    if (hud.pileMax) hud.pileMax.textContent = maxLane + "/" + E.PILE_LIMIT;
+    popVal(hud.score, s.score, "score");
+    popVal(hud.streak, s.streak, "streak");
+    popVal(hud.pileMax, maxLane, "pileMax");
+    // MISHIMA-DESIGN: per-lane danger tint + pile counter chip — the player SEES which lane dies.
+    for (var li = 0; li < s.lanes.length; li++) {
+      var el = laneEls[li];
+      if (!el) continue;
+      var pileN = s.lanes[li].pile.length;
+      var chip = el.querySelector(".lane-pile");
+      if (!chip) { chip = document.createElement("span"); chip.className = "lane-pile"; el.appendChild(chip); }
+      chip.textContent = pileN > 0 ? String(pileN) : "";
+      el.classList.toggle("danger", pileN >= 4);
+    }
+    if (hud.next) hud.next.textContent = "-" + E.ENDINGS[s.block ? s.nextEndingIdx : 0];
+    var fb = s.feedback || {};
+    // RULES-001: the wrong-answer feedback shares the engine's learn-pause timer — one clock,
+    // sim time, frozen while paused. The correct answer stays visible exactly as long as
+    // gravity is frozen; it can never vanish while a block could not have fallen anyway.
+    // only a WRONG answer is tied to the learn pause (learnUntil); other messages use wall clock.
+    var remaining = (fb.correct === false && s.learnUntil > s.time) ? (s.learnUntil - s.time) * 1000 : -1;
+    var visible = "";
+    if (fb.text != null && String(fb.text).length > 0) {
+      var holdMs = remaining >= 0 ? remaining
+        : Math.max(0, HOLD_MS - (performance.now() - feedbackShownAt));
+      if (fb.text !== lastFeedbackText) { feedbackShownAt = performance.now(); if (remaining < 0) holdMs = HOLD_MS; lastFeedbackText = fb.text; }
+      if (holdMs > 0) visible = String(fb.text);
+    }
+    feedbackEl.textContent = visible;   // ENGINE-001: never "undefined"
+    feedbackEl.classList.toggle("correct", fb.correct === true);
+    // MISHIMA-UX: the bar states both outcomes — green tint for ✓, red tint for ✗
+    feedbackEl.classList.toggle("wrong", fb.correct === false && visible.length > 0);
+  }
+  // MISHIMA-STEAL-1: game-over review — the mistakes the engine already logged,
+  // shown as full forms with the wrong ending struck through (Verbo mío pattern).
+  function verbByInfinitive(inf) {
+    var verbs = (state && state.data && state.data.verbs) || [];
+    for (var i = 0; i < verbs.length; i++) if (verbs[i].infinitive === inf) return verbs[i];
+    return null;
+  }
+  function syncGoReview() {
+    if (!goReviewEl || !goReviewListEl) return;
+    goReviewListEl.innerHTML = "";
+    if (!state || !state.review || state.review.length === 0) { goReviewEl.hidden = true; return; }
+    // aggregate per verb, most recent wrong ending last; cap at 5
+    var agg = {}, order = [];
+    state.review.forEach(function (r) {
+      if (!agg[r.infinitive]) { agg[r.infinitive] = { wrong: r.wrongEnding, correct: r.correct, n: 0 }; order.push(r.infinitive); }
+      agg[r.infinitive].wrong = r.wrongEnding; agg[r.infinitive].correct = r.correct; agg[r.infinitive].n += 1;
+    });
+    order.slice(-5).forEach(function (inf) {
+      var a = agg[inf];
+      var v = verbByInfinitive(inf);
+      var li = document.createElement("li");
+      var head = document.createElement("span");
+      head.className = "gor-head";
+      head.textContent = inf + (v && v.meaning_en ? " — " + v.meaning_en : "") + (a.n > 1 ? " ×" + a.n : "");
+      li.appendChild(head);
+      var forms = document.createElement("span");
+      forms.className = "gor-forms";
+      var stem = v ? v.past_stem : "";
+      var w = document.createElement("span"); w.className = "gor-wrong"; w.textContent = stem + a.wrong;
+      var arrow = document.createElement("span"); arrow.className = "gor-arrow"; arrow.textContent = "→";
+      var c = document.createElement("span"); c.className = "gor-correct"; c.textContent = a.correct;
+      forms.appendChild(w); forms.appendChild(arrow); forms.appendChild(c);
+      li.appendChild(forms);
+      goReviewListEl.appendChild(li);
+    });
+    goReviewEl.hidden = false;
+  }
+  function syncGoStats() {
+    if (!goStatsEl || !state) return;
+    goStatsEl.innerHTML = "";
+    var answered = 0, wrong = 0;
+    state.review.forEach(function () { wrong += 1; });
+    // best-effort: engine logs review per wrong answer; accuracy needs correct count too
+    var total = state.reviewTotal != null ? state.reviewTotal : null;
+    var chips = [];
+    if (wrong > 0) chips.push({ t: "ОШИБОК: " + wrong, cls: "bad" });
+    if (state.bestStreak > 0) chips.push({ t: "ЛУЧШАЯ СЕРИЯ: " + state.bestStreak, cls: "" });
+    chips.forEach(function (ch) {
+      var sp = document.createElement("span");
+      sp.className = "go-chip" + (ch.cls ? " " + ch.cls : "");
+      sp.textContent = ch.t;
+      goStatsEl.appendChild(sp);
+    });
+  }
+
+  function syncReview() {
+    if (!reviewListEl) return;
+    reviewListEl.innerHTML = "";
+    var seen = {};
+    state.review.slice(-6).forEach(function (r) {
+      if (seen[r.infinitive]) return; seen[r.infinitive] = true;
+      var li = document.createElement("span");
+      li.style.display = "block";
+      li.textContent = r.wrongEnding + " ✗ → " + r.correct;
+      reviewListEl.appendChild(li);
+    });
+    var rp = document.getElementById("review");
+    if (rp) rp.hidden = state.review.length === 0;
+  }
+
+  // ---------- event consumption ----------
+  function consumeEvents() {
+    var evs = state.events; state.events = [];
+    evs.forEach(function (e) {
+      if (SFX[e.ev]) playSfx(e.ev);
+      if (e.ev === "answerCorrect" || e.ev === "answerWrong") {
+        var d = laneEls[e.lane];
+        if (d && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          var cls = e.ev === "answerCorrect" ? "flash" : "shake";
+          d.classList.add(cls);
+          setTimeout(function () { d.classList.remove(cls); }, 400);
+        }
+        // MISHIMA-DESIGN: the feedback bar reacts too — green pop / red shake
+        if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          var fbCls = e.ev === "answerCorrect" ? "fbpop" : "fbshake";
+          feedbackEl.classList.remove("fbpop", "fbshake");
+          void feedbackEl.offsetWidth;   // restart the animation
+          feedbackEl.classList.add(fbCls);
+        }
+      }
+      if (e.ev === "answerCorrect" && e.word != null) setFormedWord(e.lane, e.word);
+      // MISHIMA-APPLE: haptics on mobile — light tick for ✓, double nub for ✗
+      if (e.ev === "answerCorrect") haptic(12);
+      if (e.ev === "answerWrong") haptic([10, 40, 10]);
+      // MISHIMA-GAMIFY-1 §A: freeze spent — soft single-nub variant, pill pops then dims.
+      if (e.ev === "streakFrozen") {
+        if (e.froze) {
+          haptic([8, 30, 8]);
+          if (hud.freeze && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            hud.freeze.classList.remove("frzpop"); void hud.freeze.offsetWidth; hud.freeze.classList.add("frzpop");
+          }
+        }
+      }
+      if (e.ev === "freezeRecharged") haptic(12);
+      if (e.ev === "gameOver") {
+        finalScoreEl.textContent = "СЧЁТ: " + state.score;
+        syncGoStats();
+        syncGoReview();
+        gameoverEl.hidden = false;
+      }
+      if (e.ev === "mistakeCleared" && laneEls[e.lane]) {
+        laneEls[e.lane].classList.add("flash");
+        setTimeout(function () { laneEls[e.lane] && laneEls[e.lane].classList.remove("flash"); }, 400);
+      }
+      if (e.ev === "rowCleared") {
+        (e.lanes || []).forEach(function (li) {
+          if (!laneEls[li]) return;
+          laneEls[li].classList.add("flash");
+          setTimeout(function () { laneEls[li] && laneEls[li].classList.remove("flash"); }, 400);
+        });
+        // MISHIMA-GAMIFY-1 §C: milestone burst from the top center of the stage.
+        spawnBurst(canvas.width / 2, canvas.height * 0.12);
+      }
+      if (e.ev === "restart" || e.ev === "resume") gameoverEl.hidden = true;
+    });
+    // MISHIMA-FIX-2 §3: the formed word lives exactly as long as the block that answered —
+    // when spawnBlock replaces state.block, the window is over and the card reverts.
+    if (formedLane >= 0 && formedBlock && state.block !== formedBlock) clearFormedWord();
+  }
+
+  // ---------- main loop: rAF -> engine.update, fixed timestep inside ----------
+  function frame(ts) {
+    var dt = lastTs ? Math.min(0.25, (ts - lastTs) / 1000) : 0;
+    lastTs = ts;
+    if (state.status === "running") E.update(state, null, dt);
+    consumeEvents();
+    syncLaneCards();
+    syncHud();
+    draw();
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- controls ----------
+  var pauseBtn = document.getElementById("pause-toggle");
+  function setPauseLabel(paused) {
+    if (!pauseBtn) return;
+    // CLEANUP-001 §5: two-bar pause icon while running, play triangle while paused
+    pauseBtn.classList.toggle("playing", paused);
+    pauseBtn.setAttribute("aria-pressed", String(paused));
+  }
+  function doPause() { if (state.status === "running") { E.update(state, { pause: true }, 0); setPauseLabel(true); } }
+  function doResume() { if (state.status === "paused") { E.update(state, { resume: true }, 0); setPauseLabel(false); } }
+  function doRestart() {
+    var bestBefore = state ? state.bestStreak : 0;
+    E.update(state, { restart: true }, 0);
+    if (state.bestStreak < bestBefore) state.bestStreak = bestBefore;   // MISHIMA-GAMIFY-1 §B: best survives restart
+    gameoverEl.hidden = true; setPauseLabel(false); syncReview(); lastFeedbackText = ""; feedbackShownAt = 0;
+  }
+
+  // keydown = discrete edge input (engine treats one object as one action)
+  document.addEventListener("keydown", function (e) {
+    var map = { ArrowLeft: { left: true }, ArrowRight: { right: true }, ArrowUp: { rotate: true }, ArrowDown: { softDrop: true } };
+    if (map[e.key]) { E.update(state, map[e.key], 0); e.preventDefault(); }
+    else if (e.key === "p" || e.key === "P" || e.key === "з") { state.status === "paused" ? doResume() : doPause(); setPauseLabel(state.status === "paused"); }
+  });
+
+  document.querySelectorAll("#controls button").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var act = btn.dataset.act;
+      if (act === "pause") { state.status === "paused" ? doResume() : doPause(); setPauseLabel(state.status === "paused"); return; }
+      var inp = { left: { left: true }, right: { right: true }, rotate: { rotate: true }, drop: { softDrop: true } }[act];
+      if (inp) E.update(state, inp, 0);
+    });
+  });
+  document.getElementById("restart").addEventListener("click", doRestart);
+
+  // auto-pause when tab hidden (ENGINE-001 §3)
+  document.addEventListener("visibilitychange", function () { if (document.hidden) { doPause(); setPauseLabel(true); } });
+
+  // canvas touch: tap = rotate, swipe = move lane
+  var tapStart = null;
+  canvas.addEventListener("pointerdown", function (e) { tapStart = { x: e.clientX }; E.update(state, { rotate: true }, 0); });
+  canvas.addEventListener("pointerup", function (e) {
+    if (!tapStart) return;
+    var dx = e.clientX - tapStart.x;
+    if (Math.abs(dx) > 40) E.update(state, dx > 0 ? { right: true } : { left: true }, 0);
+    tapStart = null;
+  });
+
+  // ---------- hints: ONE class on the container, no layout logic ----------
+  var beginnerBtn = document.getElementById("beginner-toggle");
+  function setHints(on) {
+    // TUNE §2: learn pause length follows the hints mode; extend a live pause, never shorten mid-read.
+    var want = on ? E.LEARN_PAUSE_ON : E.LEARN_PAUSE_OFF;
+    if (state) {
+      state.learnPauseS = want;
+      if (E.learning(state)) {
+        var remaining = state.learnUntil - state.time;
+        state.learnUntil = state.time + Math.max(remaining, on ? want : 0);
+      }
+    }
+    frameEl.classList.toggle("hints-off", !on);
+    beginnerBtn.setAttribute("aria-pressed", String(on));
+    beginnerBtn.textContent = on ? "Hints: ON" : "Hints: OFF";
+  }
+  beginnerBtn.addEventListener("click", function () { setHints(frameEl.classList.contains("hints-off")); });
+
+  var soundBtn = document.getElementById("sound-toggle");
+  soundBtn.addEventListener("click", function () {
+    soundOn = !soundOn;
+    soundBtn.setAttribute("aria-pressed", String(soundOn));
+    soundBtn.textContent = soundOn ? "🔊" : "🔇";
+    if (soundOn) { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); playSfx("rotate"); }
+  });
+
+  var cheatBtn = document.getElementById("cheat-toggle");
+  if (cheatBtn) cheatBtn.addEventListener("click", function () {
+    var sheet = document.getElementById("cheatsheet");
+    var open = cheatBtn.getAttribute("aria-expanded") === "true";
+    cheatBtn.setAttribute("aria-expanded", String(!open));
+    sheet.hidden = open;
+    cheatBtn.textContent = open ? "ШПАРГАЛКА ▸" : "ШПАРГАЛКА ▾";
+  });
+
+  // MISHIMA-DESIGN: mobile tips drawer — panel-b is a hidden side column on phones,
+  // so tips collapse into a strip; the button expands the full list.
+  var tipsBtn = document.getElementById("tips-toggle");
+  if (tipsBtn) tipsBtn.addEventListener("click", function () {
+    var panelB = document.getElementById("panel-b");
+    var open = panelB.classList.toggle("tips-open");
+    tipsBtn.setAttribute("aria-expanded", String(open));
+    tipsBtn.textContent = open ? "СОВЕТЫ ▾" : "СОВЕТЫ ▸";
+    // MISHIMA-DESIGN: mobile has no cheat-toggle (it is hidden), so opening tips
+    // also reveals the inline cheat sheet.
+    var sheet = document.getElementById("cheatsheet");
+    if (sheet) sheet.hidden = !open;
+  });
+
+  // ---------- boot ----------
+  window.PadezhGame = {
+    start: function (levelData) {
+      var laneCount = window.matchMedia("(min-width: 900px)").matches ? 5 : 3;
+      state = E.createState({ data: levelData, laneCount: laneCount });
+      gameoverEl.hidden = true;
+      lastTs = 0;
+      requestAnimationFrame(frame);   // `frame` is the rAF loop function
+    },
+    _state: function () { return state; }
+  };
+  window.PadezhDataLoader.loadLevel(window.PADEZH_LEVELS[0], function (levelData) {
+    window.PadezhGame.start(levelData);
+  });
+})();
