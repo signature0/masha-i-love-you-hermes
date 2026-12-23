@@ -191,6 +191,7 @@
   function laneCard(lane) {
     var div = document.createElement("div");
     div.className = "lane";
+    div.tabIndex = 0;   // PI-FIX-6: keyboard-focusable; Enter opens the popover
     function add(cls, txt) { var s = document.createElement("span"); s.className = cls; s.textContent = txt; div.appendChild(s); }
     add("pronoun", pronounText(lane));
     add("gloss pronoun-gloss", PRONOUNS_EN[lane.target]);
@@ -321,8 +322,10 @@
   }
   function lanePopClose() {
     if (lanePopEl.hidden) return;
+    var idx = lanePopIdx;
     lanePopEl.hidden = true;
     lanePopIdx = -1;
+    if (idx >= 0 && laneEls[idx]) laneEls[idx].focus();   // PI-FIX-6: return focus to the card
   }
   lanePopEl.addEventListener("click", function (e) {
     if (e.target === lanePopEl || e.target === lanePopCloseEl) lanePopClose();
@@ -330,6 +333,16 @@
   lanePopCloseEl.addEventListener("click", lanePopClose);
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape" && !lanePopEl.hidden) lanePopClose();
+  });
+  // PI-FIX-6: Enter/Space on a focused lane card opens the popover
+  lanesEl.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    var d = e.target.closest ? e.target.closest(".lane") : null;
+    if (!d) return;
+    var i = laneEls.indexOf(d);
+    if (i < 0) return;
+    e.preventDefault();
+    if (lanePopIdx === i && !lanePopEl.hidden) lanePopClose(); else lanePopOpen(i);
   });
   // tap on a lane card opens the popover (delegated — cards are rebuilt on verb change)
   lanesEl.addEventListener("click", function (e) {
@@ -835,7 +848,11 @@
   canvas.addEventListener("pointerup", function (e) {
     if (!tapStart) return;
     var dx = e.clientX - tapStart.x;
-    if (Math.abs(dx) > 40) E.update(state, dx > 0 ? { right: true } : { left: true }, 0);
+    // PI-FIX-6: swipe distance moves proportionally, not one lane per gesture
+    if (Math.abs(dx) > 40) {
+      var steps = Math.max(1, Math.round(Math.abs(dx) / 60)), dir = dx > 0 ? { right: true } : { left: true };
+      for (var si = 0; si < steps; si++) E.update(state, dir, 0);
+    }
     tapStart = null;
   });
 
