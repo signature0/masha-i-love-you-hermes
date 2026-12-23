@@ -342,6 +342,7 @@
     var i = laneEls.indexOf(d);
     if (i < 0) return;
     e.preventDefault();
+    e.stopPropagation();   // PI-FIX-11: Space must not also hard-drop via the document handler
     if (lanePopIdx === i && !lanePopEl.hidden) lanePopClose(); else lanePopOpen(i);
   });
   // tap on a lane card opens the popover (delegated — cards are rebuilt on verb change)
