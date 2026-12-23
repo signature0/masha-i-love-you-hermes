@@ -75,6 +75,76 @@
     try { window.localStorage.removeItem(SR_KEY); } catch (err) { /* ignore */ }
   }
 
+  // ---------- MISHIMA-PLAY: session state across the ГЛАГОЛЫ detour ----------
+  // The ГЛАГОЛЫ button is a full page navigation, so tapping it and coming back used to
+  // reset the whole game (score, streak, piles, the block in flight). We snapshot the
+  // serializable engine fields to sessionStorage on pagehide and restore them in start().
+  // Lives in sessionStorage (not localStorage) so it is per-tab and dies with the tab.
+  var SESSION_KEY = "padezh.session.v1";
+  function sessionSave() {
+    if (!state) return;
+    try {
+      var snap = {
+        score: state.score, streak: state.streak, bestStreak: state.bestStreak,
+        freezes: state.freezes, level: state.level, clears: state.clears,
+        mode: state.mode, status: state.status, time: state.time,
+        learnUntil: state.learnUntil, lastVerb: state.lastVerb,
+        nextEndingIdx: state.nextEndingIdx,
+        reviewState: state.reviewState, review: state.review,
+        feedback: state.feedback,
+        block: state.block ? { lane: state.block.lane, y: state.block.y, endingIdx: state.block.endingIdx } : null,
+        lanes: state.lanes.map(function (l) {
+          return { inf: l.verb.infinitive, target: l.target, pile: l.pile.map(function (p) { return { wrong: p.wrong, correct: p.correct }; }) };
+        })
+      };
+      window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(snap));
+    } catch (err) { /* private mode / quota — game just resets, same as before */ }
+  }
+  function sessionLoad() {
+    try {
+      var raw = window.sessionStorage.getItem(SESSION_KEY);
+      if (!raw) return null;
+      var snap = JSON.parse(raw);
+      return snap && snap.lanes && snap.lanes.length ? snap : null;
+    } catch (err) { return null; }
+  }
+  function sessionClear() {
+    try { window.sessionStorage.removeItem(SESSION_KEY); } catch (err) { /* ignore */ }
+  }
+  // Rebuild a live state from the snapshot: verb objects come back by infinitive lookup
+  // (the level data is the source of truth), everything else is assigned field-by-field.
+  function sessionRestore(snap, levelData, laneCount, memory, mode) {
+    var s = E.createState({ data: levelData, laneCount: laneCount, memory: memory, mode: mode });
+    var byInf = {};
+    levelData.verbs.forEach(function (v) { byInf[v.infinitive] = v; });
+    s.lanes = snap.lanes.map(function (l) {
+      var v = byInf[l.inf] || levelData.verbs[0];
+      return { verb: v, target: l.target, pile: (l.pile || []).slice() };
+    });
+    s.score = snap.score || 0; s.streak = snap.streak || 0; s.bestStreak = snap.bestStreak || 0;
+    s.freezes = typeof snap.freezes === "number" ? snap.freezes : E.FREEZE_MAX;
+    s.level = snap.level || 1; s.clears = snap.clears || 0;
+    s.nextEndingIdx = snap.nextEndingIdx || 0;
+    s.reviewState = snap.reviewState || {};
+    s.review = snap.review || [];
+    s.feedback = snap.feedback || { text: "", correct: null, at: 0 };
+    s.lastVerb = snap.lastVerb || null;
+    s.time = snap.time || 0;
+    s.learnUntil = snap.learnUntil || 0;
+    // mode: the snapshot wins unless it is missing (mode also lives in localStorage)
+    if (snap.mode && E.MODES && E.MODES[snap.mode]) s.mode = snap.mode;
+    // block in flight: rebuild at the same lane/ending/height. When the snapshot has no
+    // block (e.g. saved mid-pause-before-spawn), createState already spawned one — keep it.
+    if (snap.block) {
+      s.block = { lane: snap.block.lane, y: snap.block.y, endingIdx: snap.block.endingIdx };
+    }
+    return s;
+  }
+  // Save on the way out — only when a game is actually live and not already over.
+  window.addEventListener("pagehide", function () {
+    if (state && state.status !== "over") sessionSave();
+  });
+
   // ---------- sounds (Web Audio, no files, original 8-bit voices) ----------
   function tone(freq, start, dur, type, vol) {
     if (!audioCtx) return;
@@ -852,7 +922,15 @@
   window.PadezhGame = {
     start: function (levelData) {
       var laneCount = window.matchMedia("(min-width: 900px)").matches ? 5 : 3;
-      state = E.createState({ data: levelData, laneCount: laneCount, memory: srLoad() || {}, mode: modeLoad() || undefined });
+      // MISHIMA-PLAY: a snapshot from the ГЛАГОЛЫ detour wins over a fresh game —
+      // the player returns to the same board, not score 0.
+      var snap = sessionLoad();
+      if (snap) {
+        state = sessionRestore(snap, levelData, laneCount, srLoad() || {}, modeLoad() || undefined);
+        sessionClear();   // consume: a later reload starts fresh again
+      } else {
+        state = E.createState({ data: levelData, laneCount: laneCount, memory: srLoad() || {}, mode: modeLoad() || undefined });
+      }
       applyModeLabel(state.mode);   // MISHIMA-STEAL-5
       syncCheatsheet(state.morph);   // MISHIMA-MORPH-1
       // MISHIMA-STEAL-8: verb of the day card in panel-a
