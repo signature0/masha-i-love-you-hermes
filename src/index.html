@@ -34,6 +34,16 @@
     <p id="review" hidden><span class="label">ОШИБКИ<span class="gloss">review</span></span><span id="review-list"></span></p>
     <!-- MISHIMA-STEAL-8 (list #8): verb of the day -->
     <div id="votd" hidden></div>
+    <!-- MISHIMA-STEAL-10 (list #10): difficulty transparency -->
+    <button id="diff-toggle" type="button" aria-expanded="false">СЛОЖНОСТЬ ▸</button>
+    <div id="diff-panel" hidden>
+      <p class="diff-title">ПОЧЕМУ ТАК СЛОЖНО<span class="gloss">why it feels hard</span></p>
+      <div class="diff-row"><span class="diff-k">СКОРОСТЬ</span><span class="diff-v" id="diff-speed">—</span><span class="diff-why" id="diff-speed-why">—</span></div>
+      <div class="diff-row"><span class="diff-k">ОШИБКИ-ПРИМЕЧАНИЯ</span><span class="diff-v" id="diff-nm">—</span><span class="diff-why" id="diff-nm-why">—</span></div>
+      <div class="diff-row"><span class="diff-k">ЛИМИТ СТОПКИ</span><span class="diff-v" id="diff-pile">—</span><span class="diff-why" id="diff-pile-why">—</span></div>
+      <div class="diff-row"><span class="diff-k">УРОВЕНЬ</span><span class="diff-v" id="diff-level">—</span><span class="diff-why" id="diff-level-why">—</span></div>
+      <p class="diff-note">Числа — из движка, не из текста. Переключи режим и посмотри, что меняется.<span class="gloss">numbers come from the engine — switch mode and watch what changes</span></p>
+    </div>
   </aside>
 
   <main id="stage-wrap">

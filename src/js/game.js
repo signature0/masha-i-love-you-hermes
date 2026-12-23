@@ -648,6 +648,7 @@
     consumeEvents();
     syncLaneCards();
     syncHud();
+    syncDiff();   // MISHIMA-STEAL-10
     draw();
     requestAnimationFrame(frame);
   }
@@ -721,6 +722,53 @@
   // MISHIMA-STEAL-5: mode toggle — PURIST (baseline) / CHILL (slower, half near-miss, pile 8).
   // Live switch: E.setMode keeps the same state object; nothing retroactive.
   var modeBtn = document.getElementById("mode-toggle");
+  // MISHIMA-STEAL-10 (list #10): difficulty transparency — the panel reads the SAME
+  // engine numbers the rules use (speedForMode, modeCfg.nearMiss, modeCfg.pile, level).
+  var diffEls = null;
+  function syncDiff() {
+    if (!diffEls) {
+      diffEls = {
+        speed: document.getElementById("diff-speed"),
+        speedWhy: document.getElementById("diff-speed-why"),
+        nm: document.getElementById("diff-nm"),
+        nmWhy: document.getElementById("diff-nm-why"),
+        pile: document.getElementById("diff-pile"),
+        pileWhy: document.getElementById("diff-pile-why"),
+        level: document.getElementById("diff-level"),
+        levelWhy: document.getElementById("diff-level-why"),
+      };
+    }
+    if (!state || !diffEls.speed) return;
+    var mc = E.modeCfg(state);
+    var spd = E.speedForMode(state);
+    // speed: rows/sec, and how far into the ramp we are
+    diffEls.speed.textContent = spd.toFixed(2) + " строк/с";
+    var baseSpd = E.speedFor(1);
+    var rampPct = Math.min(100, Math.round((spd / baseSpd - 1) * 100));
+    diffEls.speedWhy.textContent = "база " + baseSpd.toFixed(1) + (rampPct > 0 ? " + " + rampPct + "% за уровни" : " — старт") + (mc.speed !== 1 ? " × " + mc.speed + " режим" : "");
+    // near-miss: chance a spawn is redrawn as a learner-typical wrong form
+    diffEls.nm.textContent = Math.round(mc.nearMiss * 100) + "%";
+    diffEls.nmWhy.textContent = mc.nearMiss > 0
+      ? "шанс, что блок приземлится типичной ошибкой (-ла вместо -ло и т.п.)"
+      : "ошибки только случайные";
+    // pile ceiling
+    diffEls.pile.textContent = "0/" + mc.pile;
+    diffEls.pileWhy.textContent = "столько ошибок на одной дорожке = конец игры";
+    // level ramp
+    diffEls.level.textContent = String(state.level);
+    diffEls.levelWhy.textContent = "+0.4 строки/с за каждый уровень (каждые 5 верных)";
+  }
+  var diffToggleEl = document.getElementById("diff-toggle");
+  if (diffToggleEl) {
+    diffToggleEl.addEventListener("click", function () {
+      var panel = document.getElementById("diff-panel");
+      var open = panel.hidden;
+      panel.hidden = !open;
+      diffToggleEl.setAttribute("aria-expanded", String(open));
+      diffToggleEl.textContent = open ? "СЛОЖНОСТЬ ▾" : "СЛОЖНОСТЬ ▸";
+    });
+  }
+
   // MISHIMA-MORPH-1: the static cheatsheet pairs follow the level's morphology layer.
   function syncCheatsheet(m) {
     if (!m || !m.keys) return;
