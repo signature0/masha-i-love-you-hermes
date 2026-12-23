@@ -1062,6 +1062,8 @@
   });
 
   window.PadezhGame = {
+    // PI-FIX-9: read-only state handle for automated verification (tests/probes).
+    getState: function () { return state; },
     start: function (levelData) {
       var laneCount = window.matchMedia("(min-width: 900px)").matches ? 5 : 3;
       // MISHIMA-PLAY: a snapshot from the ГЛАГОЛЫ detour wins over a fresh game —
