@@ -722,5 +722,68 @@ t("STEAL-3 §B: landed wrong block + review log carry the near-miss ending", () 
   assert(s.feedback.text.includes("You chose -" + ev.ending), "feedback 'You chose' disagrees with the landed ending");
 });
 
+// ---------- MISHIMA-STEAL-5 (list #5): rules/modes matrix ----------
+
+t("STEAL-5 §1: mode table — chill/purist defaults, setMode validates, speedForMode scales", () => {
+  const s = E.createState({ data, seed: 91 });
+  assert(s.mode === E.MODE_DEFAULT, `default mode is ${s.mode}, expected ${E.MODE_DEFAULT}`);
+  assert(E.MODE_DEFAULT === "purist", "default should be purist (shipped baseline)");
+  assert(E.modeCfg(s).speed === 1 && E.modeCfg(s).pile === E.PILE_LIMIT, "purist cfg should pin baseline");
+  const sp = E.speedForMode(s);
+  assert(E.setMode(s, "chill") === "chill" && s.mode === "chill", "setMode chill failed");
+  assert(Math.abs(E.speedForMode(s) - sp * E.MODES.chill.speed) < 1e-9, "chill speed not scaled by multiplier");
+  assert(E.modeCfg(s).pile > E.PILE_LIMIT, "chill pile should exceed purist limit");
+  assert(E.setMode(s, "bogus") === "chill" && s.mode === "chill", "setMode should reject unknown mode");
+  assert(E.setMode(s, "purist") === "purist", "setMode back to purist failed");
+  const s2 = E.createState({ data, seed: 92, mode: "chill" });
+  assert(s2.mode === "chill", "createState should honour opts.mode");
+  const s3 = E.createState({ data, seed: 93, mode: "nope" });
+  assert(s3.mode === E.MODE_DEFAULT, "createState should fall back on unknown mode");
+});
+
+t("STEAL-5 §2: restart carries the chosen mode", () => {
+  const s = E.createState({ data, seed: 94, mode: "chill" });
+  drive(s, 30, null, (st) => st.events.some(e => e.ev === "answerCorrect" || e.ev === "answerWrong"));
+  E.update(s, { restart: true }, 0);
+  assert(s.mode === "chill", `mode lost on restart: ${s.mode}`);
+});
+
+t("STEAL-5 §3: chill pile ceiling is higher — game over needs more wrong drops", () => {
+  const s = E.createState({ data, seed: 95, mode: "chill" });
+  let guard = 0;
+  while (s.status === "running" && guard++ < 400) landOn(s, null);
+  assert(s.status === "over", "chill never reached game over in 400 drops");
+  const tallest = Math.max(...s.lanes.map(l => l.pile.length));
+  assert(tallest >= E.MODES.chill.pile, `tallest pile ${tallest} below chill ceiling ${E.MODES.chill.pile}`);
+  assert(tallest > E.PILE_LIMIT || s.lanes.length === 1,
+    `chill game over at pile ${tallest} <= purist limit ${E.PILE_LIMIT}`);
+});
+
+t("STEAL-5 §4: near-miss bias scales with mode — chill fires it half as often", () => {
+  // Each spawn: uniform base draw, then (with p) redraw as a near-miss of the dominant lane
+  // target. p_chill = p_purist / 2. Top-form share cannot separate the modes (the near-miss
+  // table itself spreads across 3 forms), so test MEMBERSHIP: how often the drawn ending is
+  // one of the near-miss forms of the dominant target. Purist ~0.88 vs chill ~0.83 on 400 seeds.
+  function memberShare(mode, n) {
+    let hit = 0;
+    for (let i = 0; i < n; i++) {
+      const s = E.createState({ data, seed: 900 + i * 31, mode });
+      const counts = {};
+      let best = "m", bestC = -1;
+      for (const l of s.lanes) { counts[l.target] = (counts[l.target] || 0) + 1; if (counts[l.target] > bestC) { bestC = counts[l.target]; best = l.target; } }
+      const nmKeys = Object.keys(E.NEAR_MISS[best]).filter(k => E.NEAR_MISS[best][k] > 0);
+      if (nmKeys.includes(E.ENDING_KEYS[s.nextEndingIdx])) hit++;
+    }
+    return hit / n;
+  }
+  const n = 400;
+  const puristShare = memberShare("purist", n);
+  const chillShare = memberShare("chill", n);
+  assert(puristShare > 0.75 && chillShare > 0.75,
+    `both modes should fire the bias often (purist ${puristShare.toFixed(3)}, chill ${chillShare.toFixed(3)})`);
+  assert(puristShare - chillShare > 0.03,
+    `purist ${puristShare.toFixed(3)} should exceed chill ${chillShare.toFixed(3)} by >0.03 (half the pressure)`);
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

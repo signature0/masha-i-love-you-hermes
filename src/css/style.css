@@ -673,3 +673,7 @@ button { font-family: var(--body); }
 .lps-chip b { color: var(--cream); font-variant-numeric: tabular-nums; }
 .lps-chip.bad b { color: var(--danger); }
 .lps-chip.good b { color: var(--ok); }
+
+/* ---------- MISHIMA-STEAL-5 (list #5): rules/modes matrix toggle ---------- */
+#mode-toggle { font-variant-numeric: tabular-nums; }
+#mode-toggle[aria-pressed="true"] { color: var(--ok); }   /* chill lit green */

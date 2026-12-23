@@ -35,6 +35,13 @@
   // verb picks, writes through on every answer; we save the map after each answer.
   // Guards: file://, private mode, quota — any failure degrades to no persistence.
   var SR_KEY = "padezh.sr.v1";
+  // MISHIMA-STEAL-5 (list #5): chosen mode persists across sessions (localStorage).
+  var MODE_KEY = "padezh.mode.v1";
+  function modeLoad() {
+    try { var v = window.localStorage.getItem(MODE_KEY); return (v === "chill" || v === "purist") ? v : null; }
+    catch (err) { return null; }
+  }
+  function modeSave(m) { try { window.localStorage.setItem(MODE_KEY, m); } catch (err) { /* private mode */ } }
   function srLoad() {
     try {
       var raw = window.localStorage.getItem(SR_KEY);
@@ -369,7 +376,7 @@
     // CLEANUP-001 §1: game over = ANY LANE reaches the limit -> meter shows the tallest lane
     var maxLane = 0;
     for (var i = 0; i < s.lanes.length; i++) maxLane = Math.max(maxLane, s.lanes[i].pile.length);
-    if (hud.pileMax) hud.pileMax.textContent = maxLane + "/" + E.PILE_LIMIT;
+    if (hud.pileMax) hud.pileMax.textContent = maxLane + "/" + E.modeCfg(s).pile;   // MISHIMA-STEAL-5
     popVal(hud.score, s.score, "score");
     popVal(hud.streak, s.streak, "streak");
     popVal(hud.pileMax, maxLane, "pileMax");
@@ -615,6 +622,22 @@
   }
   beginnerBtn.addEventListener("click", function () { setHints(frameEl.classList.contains("hints-off")); });
 
+  // MISHIMA-STEAL-5: mode toggle — PURIST (baseline) / CHILL (slower, half near-miss, pile 8).
+  // Live switch: E.setMode keeps the same state object; nothing retroactive.
+  var modeBtn = document.getElementById("mode-toggle");
+  function applyModeLabel(m) {
+    if (!modeBtn) return;
+    modeBtn.textContent = m === "chill" ? "РЕЖИМ: CHILL" : "РЕЖИМ: PURIST";
+    modeBtn.setAttribute("aria-pressed", String(m === "chill"));
+  }
+  if (modeBtn) modeBtn.addEventListener("click", function () {
+    if (!state) return;
+    var next = state.mode === "chill" ? "purist" : "chill";
+    E.setMode(state, next);
+    modeSave(next);
+    applyModeLabel(next);
+  });
+
   var soundBtn = document.getElementById("sound-toggle");
   soundBtn.addEventListener("click", function () {
     soundOn = !soundOn;
@@ -650,7 +673,8 @@
   window.PadezhGame = {
     start: function (levelData) {
       var laneCount = window.matchMedia("(min-width: 900px)").matches ? 5 : 3;
-      state = E.createState({ data: levelData, laneCount: laneCount, memory: srLoad() || {} });
+      state = E.createState({ data: levelData, laneCount: laneCount, memory: srLoad() || {}, mode: modeLoad() || undefined });
+      applyModeLabel(state.mode);   // MISHIMA-STEAL-5
       gameoverEl.hidden = true;
       lastTs = 0;
       requestAnimationFrame(frame);   // `frame` is the rAF loop function

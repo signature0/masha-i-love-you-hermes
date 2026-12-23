@@ -16,6 +16,16 @@
   var FREEZE_MAX = 1;       // MISHIMA-GAMIFY-1: one freeze charge per session; recharges at every milestone
   var ROW_CLEAR_BONUS = 3;
   var NEAR_MISS_P = 0.5;     // MISHIMA-STEAL-3: chance a spawn's ending is redrawn as a near-miss (0 = old uniform)
+
+  // MISHIMA-STEAL-5 (list #5): rules/modes matrix. Mode is a small table read at the three
+  // rule points (speed, near-miss bias, pile limit). "chill" = forgiving speed + half the
+  // near-miss pressure; "purist" = the shipped baseline. Live-switchable via setMode().
+  var MODES = {
+    chill:  { speed: 0.8,  nearMiss: NEAR_MISS_P * 0.5, pile: 8 },
+    purist: { speed: 1.0,  nearMiss: NEAR_MISS_P,       pile: 6 }
+  };
+  var MODE_DEFAULT = "purist";
+  function modeCfg(s) { return MODES[s.mode] || MODES[MODE_DEFAULT]; }
   var ENDINGS = ["л", "ла", "ло", "ли"];
   var ENDING_KEYS = ["m", "f", "n", "pl"]; // index-aligned with ENDINGS
   var PRONOUNS = { m: "он", f: "она", n: "оно", pl: "они" };
@@ -25,6 +35,9 @@
 
   function speedFor(levelNum) {
     return Math.min(MAX_SPEED, BASE_SPEED + (levelNum - 1) * 0.4);
+  }
+  function speedForMode(s) {   // MISHIMA-STEAL-5: mode multiplier lives here, not in speedFor (tests pin it)
+    return speedFor(s.level) * (modeCfg(s).speed || 1);
   }
 
   // deterministic RNG hook so tests can seed; engine itself never calls Math.random directly
@@ -153,6 +166,7 @@
       freezes: FREEZE_MAX, bestStreak: 0,   // MISHIMA-GAMIFY-1: freeze charge + session best streak
       reviewState: {},                 // RULES-001 §5: infinitive -> {wrong, correct}
       memory: opts.memory || null,     // MISHIMA-STEAL-2: lifetime map (browser layer persists it)
+      mode: MODES[opts.mode] ? opts.mode : MODE_DEFAULT,   // MISHIMA-STEAL-5: rules/modes matrix
       learnUntil: 0,                   // sim-time gravity freeze until (RULES-001 §4)
       learnPauseS: LEARN_PAUSE_OFF,    // set by the UI from the hints toggle (TUNE §2)
       lastVerb: null,                  // TUNE §1: no immediate verb repeats
@@ -181,10 +195,18 @@
     return s;
   }
 
+  // MISHIMA-STEAL-5: live mode switch. Pile check is live; speed is read per frame; near-miss
+  // applies from the next spawn. Nothing retroactive — a mid-game switch never rewrites history.
+  function setMode(s, m) {
+    if (!MODES[m] || s.mode === m) return s.mode;
+    s.mode = m;
+    return m;
+  }
+
   function spawnBlock(s) {
     s.block = { lane: Math.floor(s.lanes.length / 2), y: 0, endingIdx: s.nextEndingIdx };
     s.nextEndingIdx = Math.floor(s.rng() * ENDINGS.length);
-    biasNextEnding(s, NEAR_MISS_P);
+    biasNextEnding(s, modeCfg(s).nearMiss);   // MISHIMA-STEAL-5: mode scales the near-miss pressure
   }
 
   // RULES-001 §7: named events on a queue AND pushed to subscribers synchronously.
@@ -322,7 +344,7 @@
       s.feedback = { text: "✗ " + pron + " (" + PRONOUNS_EN[lane.target] + ") → -" + correctEnding + ". You chose -" + ending2 + (froze ? "  ❄ серия заморожена" : ""), correct: false, at: s.time };
       emit(s, "answerWrong", { lane: s.block.lane, verb: lane.verb.infinitive, ending: ending2, correctEnding: correctEnding });
 
-      if (lane.pile.length >= PILE_LIMIT) {
+      if (lane.pile.length >= modeCfg(s).pile) {   // MISHIMA-STEAL-5: mode sets the pile ceiling
         s.status = "over";
         s.feedback = { text: "Игра окончена — счёт " + s.score, correct: false, at: s.time };
         emit(s, "gameOver", { score: s.score });
@@ -352,7 +374,7 @@
       s.acc -= FIXED_DT;
       s.time += FIXED_DT;
       if (learning(s)) { s.acc = 0; drainBuffer(s); break; } // wrong answer froze gravity mid-step
-      s.block.y += speedFor(s.level) * FIXED_DT;
+      s.block.y += speedForMode(s) * FIXED_DT;   // MISHIMA-STEAL-5
       var floor = landingRow(s.lanes[s.block.lane]);
       if (s.block.y >= floor) {
         s.block.y = floor;   // lands ON its lane's card at the bottom — never falls forever
@@ -372,7 +394,8 @@
     // RULES-001: _subs holds closures that captured the OLD state — carrying them into the
     // restarted state leaks memory and double-fires subscribers. Restart means a clean slate.
     // MISHIMA-STEAL-2: lifetime memory survives restart (spaced repetition is cross-run)
-    var fresh = createState({ data: s.data, laneCount: s.lanes.length, rng: s.rng, memory: s.memory });
+    // MISHIMA-STEAL-5: so does the chosen mode.
+    var fresh = createState({ data: s.data, laneCount: s.lanes.length, rng: s.rng, memory: s.memory, mode: s.mode });
     fresh._subs = [];
     Object.keys(fresh).forEach(function (k) { s[k] = fresh[k]; });
     // keep the SAME object identity so renderer/tests hold valid references; rng shared intentionally
@@ -386,7 +409,9 @@
     STREAK_ROW_CLEAR: STREAK_ROW_CLEAR, FREEZE_MAX: FREEZE_MAX,
     ENDINGS: ENDINGS, ENDING_KEYS: ENDING_KEYS, PRONOUNS: PRONOUNS,
     TARGET_WEIGHT_DEFAULT: TARGET_WEIGHT_DEFAULT, pickTarget: pickTarget,
-    speedFor: speedFor, createState: createState, update: update,
+    speedFor: speedFor, speedForMode: speedForMode, setMode: setMode,
+    MODES: MODES, MODE_DEFAULT: MODE_DEFAULT, modeCfg: modeCfg,
+    createState: createState, update: update,
     landingRow: landingRow, learning: learning,
     // MISHIMA-STEAL-2: spaced-repetition gap used for verb weighting (tests read it directly)
     srGap: srGap,
