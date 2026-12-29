@@ -1,0 +1,16 @@
+{
+  "id": "b01",
+  "title_ru": "Почта букв",
+  "title_en": "Letter Post",
+  "color": "#FF4D8D",
+  "story": "Masha teaches letters at the bookshop counter. Drop each letter into the big or small box.",
+  "review_status": "NEEDS HUMAN REVIEW",
+  "items": [
+    { "ru": "А", "en": "A", "case": "big" }, { "ru": "а", "en": "a", "case": "small" },
+    { "ru": "Б", "en": "B", "case": "big" }, { "ru": "б", "en": "b", "case": "small" },
+    { "ru": "В", "en": "V", "case": "big" }, { "ru": "в", "en": "v", "case": "small" },
+    { "ru": "Г", "en": "G", "case": "big" }, { "ru": "г", "en": "g", "case": "small" },
+    { "ru": "Д", "en": "D", "case": "big" }, { "ru": "д", "en": "d", "case": "small" },
+    { "ru": "Е", "en": "Ye", "case": "big" }, { "ru": "е", "en": "ye", "case": "small" }
+  ]
+}

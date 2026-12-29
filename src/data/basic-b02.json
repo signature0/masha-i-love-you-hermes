@@ -1,0 +1,10 @@
+{
+  "id": "b02",
+  "title_ru": "Считаем кур",
+  "title_en": "Counting the Hens",
+  "color": "#FFD93D",
+  "story": "Papushka counts hens in the yard. Fly through the gate with the right number.",
+  "review_status": "NEEDS HUMAN REVIEW",
+  "range": [1, 1000],
+  "targets": [3, 7, 12, 25, 40, 77, 100, 250, 500, 999, 1000]
+}

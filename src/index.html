@@ -9,6 +9,7 @@
 <link rel="preload" href="fonts/unbounded-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/story.css">
+<link rel="stylesheet" href="css/basic.css">
 </head>
 <body>
 <div id="frame">
@@ -28,6 +29,7 @@
       </div>
       <!-- PI-FIX-2: pinned outside the scroll row on mobile — always reachable -->
       <button id="sound-toggle" type="button" aria-pressed="false" title="Звук">🔇</button>
+      <button id="basic-toggle" type="button" title="Базовые уроки: буквы, числа, огород, двор">БАЗА</button>
       <button id="story-replay" type="button" title="История: протагонист, отец, протокол №1">ИСТОРИЯ</button>
       <a id="verbs-link" href="verbs.html" title="Все глаголы уровня">ГЛАГОЛЫ<span class="gloss">verbs</span></a>
     </div>
@@ -161,6 +163,15 @@
     </div>
   </div>
 
+  <div id="basic-overlay" hidden role="dialog" aria-modal="true" aria-label="база">
+    <div id="basic-hub" hidden></div>
+    <div id="basic-game" hidden>
+      <canvas id="basic-canvas" width="520" height="420"></canvas>
+      <p id="basic-status"></p>
+      <button id="basic-back" type="button">◀ К БАННЕРАМ</button>
+    </div>
+  </div>
+
   <div id="toast" hidden role="status"></div>
 
   <div id="gameover" hidden>
@@ -184,5 +195,6 @@
 <script src="js/votd.js"></script>
 <script src="js/game.js"></script>
 <script src="js/story.js"></script>
+<script src="js/basic.js"></script>
 </body>
 </html>

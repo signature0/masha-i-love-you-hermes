@@ -1,0 +1,16 @@
+{
+  "id": "b04",
+  "title_ru": "Двор дедушки",
+  "title_en": "Grandpa's Yard",
+  "color": "#66BB6A",
+  "story": "Grandpa's yard. Catch each animal on its word.",
+  "review_status": "NEEDS HUMAN REVIEW",
+  "items": [
+    { "ru": "курица", "en": "chicken", "icon": "🐔", "foils": ["утка", "гусь"] },
+    { "ru": "коза", "en": "goat", "icon": "🐐", "foils": ["корова", "овца"] },
+    { "ru": "корова", "en": "cow", "icon": "🐄", "foils": ["коза", "лошадь"] },
+    { "ru": "утка", "en": "duck", "icon": "🦆", "foils": ["курица", "гусь"] },
+    { "ru": "собака", "en": "dog", "icon": "🐕", "foils": ["кошка", "собака"] },
+    { "ru": "кошка", "en": "cat", "icon": "🐱", "foils": ["собака", "утка"] }
+  ]
+}

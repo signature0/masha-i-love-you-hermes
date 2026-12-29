@@ -1,0 +1,16 @@
+{
+  "id": "b03",
+  "title_ru": "Огород папушки",
+  "title_en": "Papushka's Garden",
+  "color": "#FF8C42",
+  "story": "Grandma's garden. Cut the rope and drop the fruit into its word.",
+  "review_status": "NEEDS HUMAN REVIEW",
+  "items": [
+    { "ru": "яблоко", "en": "apple", "icon": "🍎", "foils": ["груша", "слива"] },
+    { "ru": "груша", "en": "pear", "icon": "🍐", "foils": ["яблоко", "апельсин"] },
+    { "ru": "морковь", "en": "carrot", "icon": "🥕", "foils": ["огурец", "картофель"] },
+    { "ru": "помидор", "en": "tomato", "icon": "🍅", "foils": ["огурец", "перцы"] },
+    { "ru": "огурец", "en": "cucumber", "icon": "🥒", "foils": ["морковь", "помидор"] },
+    { "ru": "картофель", "en": "potato", "icon": "🥔", "foils": ["морковь", "лук"] }
+  ]
+}
