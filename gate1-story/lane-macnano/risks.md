@@ -1,0 +1,15 @@
+# Risks and Mitigations — Gate 1 Story Game
+
+| Risk | Why it matters | Mitigation |
+|---|---|---|
+| **Unverified Russian content** | Invented forms could become false linguistic authority and undermine the learning game. | Source every verb and exercise from approved Level 1 data; keep all Russian content flagged **NEEDS HUMAN REVIEW** until a native speaker signs off; do not treat generated art or translation as authority. |
+| **Cyrillic baked into images** | Generated sprites or backgrounds can make text unreadable, unscalable, and impossible to localize or review. | Render all dialogue, prompts, labels, and UI as real DOM text; prohibit Cyrillic in generated image assets and check assets during review. |
+| **Scope creep** | Too many chapters, characters, or expansion games can delay a playable story slice. | Limit the first slice to three scenes and one reusable test loop; defer backend features, accounts, paywalls, and unapproved expansions. |
+| **Art production cost or inconsistency** | Two complete art directions can create a long pipeline and mismatched characters. | Choose one direction for the first slice; use a limited sprite sheet, reusable backgrounds, and the lower-cost pixel direction as the production recommendation. |
+| **Mobile and keyboard accessibility** | A Canvas-only or fixed-width layout can exclude players at 390px or without a mouse. | Keep essential text and controls in DOM; test mobile width, keyboard focus, touch targets, contrast, and reduced motion before release. |
+| **Save-data loss or migration failure** | Story progress and spaced repetition can be lost when a new save schema is introduced. | Use versioned localStorage saves, explicit defaults, migration tests, and a recovery path that never requires an account or backend. |
+| **Masha becomes a reward meter** | A love score can reduce her to a prize and conflict with the story's emotional goal. | Keep father approval separate from Masha's choices; avoid a single romance score; provide endings where Masha makes her own decision. |
+| **Father dialogue feels punitive or random** | Repeated failure reactions can make the test feel unfair or disconnected from play. | Map every father reaction to a deterministic attempt outcome; use specific review/retry consequences and preserve patience in his voice. |
+| **Engine regression** | Adding story state can disturb the verified fixed-timestep game and spaced repetition. | Keep the pure engine boundary, retain the existing 31/31 engine tests, and add isolated story, dialogue, save, and scene tests. |
+| **Offline audio or asset failure** | Network-dependent fonts, music, or TTS can leave the game incomplete without a connection. | Bundle local fallbacks, provide mute controls, and ensure the core game works without network requests. |
+| **Cultural or character stereotyping** | Generic Dubai/Russia scenery or one-dimensional characters can weaken the story. | Use specific scene staging, consistent character designs, and human review of player-facing content; avoid treating nationality as a caricature. |

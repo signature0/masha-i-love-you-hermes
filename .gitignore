@@ -30,3 +30,8 @@ Thumbs.db
 *.tmp
 screenshots-tmp/
 *.tmp
+
+# gate1 macnano lane runtime (contains api keys)
+gate1-story/macnano-agent/
+gate1-story/macnano-sessions/
+gate1-story/macnano-prompt.txt
