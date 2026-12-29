@@ -53,7 +53,7 @@
   // MISHIMA-STEAL-5 (list #5): chosen mode persists across sessions (localStorage).
   var MODE_KEY = "padezh.mode.v1";
   function modeLoad() {
-    try { var v = window.localStorage.getItem(MODE_KEY); return (v === "chill" || v === "purist") ? v : null; }
+    try { var v = window.localStorage.getItem(MODE_KEY); return (v === "chill" || v === "purist" || v === "hard") ? v : null; }
     catch (err) { return null; }
   }
   function modeSave(m) { try { window.localStorage.setItem(MODE_KEY, m); } catch (err) { /* private mode */ } }
@@ -943,14 +943,16 @@
       if (el && m.pronouns[k]) el.textContent = m.pronouns[k] + " -" + E.morphEnding(m, "", k);
     });
   }
+  var MODE_LABELS = { chill: "ЛЕГКО", purist: "СРЕДНЕ", hard: "СЛОЖНО" };
   function applyModeLabel(m) {
     if (!modeBtn) return;
-    modeBtn.textContent = m === "chill" ? "РЕЖИМ: CHILL" : "РЕЖИМ: PURIST";
+    modeBtn.textContent = "РЕЖИМ: " + (MODE_LABELS[m] || "СРЕДНЕ");
     modeBtn.setAttribute("aria-pressed", String(m === "chill"));
   }
   if (modeBtn) modeBtn.addEventListener("click", function () {
     if (!state) return;
-    var next = state.mode === "chill" ? "purist" : "chill";
+    var order = ["chill", "purist", "hard"];
+    var next = order[(order.indexOf(state.mode) + 1) % order.length];
     E.setMode(state, next);
     modeSave(next);
     applyModeLabel(next);
@@ -1092,12 +1094,21 @@
       setPauseLabel(state.status === "paused");
       if (snap) showToast("Вернулись к игре");
       maybeShowIntro();
+      if (window.PadezhStory) window.PadezhStory.onGameStart();
       lastTs = 0;
       requestAnimationFrame(frame);   // `frame` is the rAF loop function
     },
     _state: function () { return state; },
     _srClear: srClear,  // debug/undo hatch for manual testing
-    _voiceOn: voiceOn   // MISHIMA-STEAL-7: tests read the toggle
+    _voiceOn: voiceOn,  // MISHIMA-STEAL-7: tests read the toggle
+    setDifficulty: function (key) {
+      if (!state) return;
+      var map = { easy: "chill", medium: "purist", hard: "hard" };
+      var m = map[key] || "purist";
+      E.setMode(state, m); modeSave(m); applyModeLabel(m);
+      if (key === "easy") setHints(true);
+      if (key === "hard") setHints(false);
+    }
   };
   window.PadezhDataLoader.loadLevel(window.PADEZH_LEVELS[0], function (levelData) {
     window.PadezhGame.start(levelData);

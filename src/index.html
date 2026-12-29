@@ -8,6 +8,7 @@
 <link rel="preload" href="fonts/inter-400-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/unbounded-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/story.css">
 </head>
 <body>
 <div id="frame">
@@ -27,6 +28,7 @@
       </div>
       <!-- PI-FIX-2: pinned outside the scroll row on mobile — always reachable -->
       <button id="sound-toggle" type="button" aria-pressed="false" title="Звук">🔇</button>
+      <button id="story-replay" type="button" title="История: протагонист, отец, протокол №1">ИСТОРИЯ</button>
       <a id="verbs-link" href="verbs.html" title="Все глаголы уровня">ГЛАГОЛЫ<span class="gloss">verbs</span></a>
     </div>
   </header>
@@ -142,6 +144,23 @@
     </div>
   </div>
 
+  <div id="story-overlay" hidden role="dialog" aria-modal="true" aria-label="история">
+    <div id="story-card">
+      <h2 id="story-title">ПАДЕЖ<span class="gloss">the story</span></h2>
+      <img id="story-bg" alt="" hidden>
+      <img id="story-bust" alt="" hidden>
+      <div id="story-beats">
+        <p id="story-who"></p>
+        <p id="story-ru"></p>
+        <p id="story-en" class="gloss"></p>
+        <button id="story-next" type="button">ПРОДОЛЖИТЬ ▸</button>
+      </div>
+      <div id="story-diff" hidden>
+        <p>ВЫБЕРИ СЛОЖНОСТЬ<span class="gloss">choose difficulty</span></p>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" hidden role="status"></div>
 
   <div id="gameover" hidden>
@@ -164,5 +183,6 @@
 <script src="js/hist.js"></script>
 <script src="js/votd.js"></script>
 <script src="js/game.js"></script>
+<script src="js/story.js"></script>
 </body>
 </html>

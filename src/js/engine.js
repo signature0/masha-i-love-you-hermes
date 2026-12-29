@@ -24,7 +24,8 @@
   // near-miss pressure; "purist" = the shipped baseline. Live-switchable via setMode().
   var MODES = {
     chill:  { speed: 0.8,  nearMiss: NEAR_MISS_P * 0.5, pile: 8 },
-    purist: { speed: 1.0,  nearMiss: NEAR_MISS_P,       pile: 6 }
+    purist: { speed: 1.0,  nearMiss: NEAR_MISS_P,       pile: 6 },
+    hard:   { speed: 1.35, nearMiss: NEAR_MISS_P * 1.5, pile: 6 }
   };
   var MODE_DEFAULT = "purist";
   function modeCfg(s) { return MODES[s.mode] || MODES[MODE_DEFAULT]; }

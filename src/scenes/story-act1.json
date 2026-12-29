@@ -1,0 +1,53 @@
+{
+  "review_status": "NEEDS HUMAN REVIEW",
+  "act": 1,
+  "title_ru": "Условие",
+  "title_en": "The Condition",
+  "protocol": 1,
+  "scenes": [
+    {
+      "id": "meeting-dubai",
+      "bg": "art/bg-dubai-bookshop.png",
+      "beats": [
+        {"who": "masha", "ru": "Ты искал книгу, которую никогда не читал?", "en": "You were looking for a book you have never read?", "gloss": "meeting, Dubai bookshop"},
+        {"who": "mazen", "ru": "Я хотел бы её прочитать. По-настоящему.", "en": "I want to actually read it.", "gloss": "he wants to learn"},
+        {"who": "masha", "ru": "Тогда оставайся. Кофе есть, книги есть. Я покажу, где что.", "en": "Then stay. There is coffee and books. I will show you around.", "gloss": "she helps"},
+        {"who": "narration", "ru": "Дубай, старый книжный. Первый вечер из многих.", "en": "Dubai, an old bookshop. The first of many evenings.", "gloss": "prologue"}
+      ]
+    },
+    {
+      "id": "return-russia",
+      "bg": "art/bg-russia-street.png",
+      "beats": [
+        {"who": "masha", "ru": "Я уезжаю домой. В Россию. Насовсем, пока что.", "en": "I am going home. To Russia. For good, for now.", "gloss": "she goes back"},
+        {"who": "mazen", "ru": "Езжай. Я буду здесь — и буду писать. По-русски.", "en": "Go. I will be here — and I will write. In Russian.", "gloss": "he will follow with words"},
+        {"who": "masha", "ru": "Пиши. Но предупреждаю: там меня ждут другие разговоры.", "en": "Write. But fair warning: other conversations wait for me there.", "gloss": "real life waits"}
+      ]
+    },
+    {
+      "id": "proposal",
+      "bg": "art/bg-russia-street.png",
+      "beats": [
+        {"who": "mazen", "ru": "Маша. Выходи за меня.", "en": "Masha. Marry me.", "gloss": "the proposal"},
+        {"who": "masha", "ru": "Ты правда это говоришь?", "en": "You are really saying this?", "gloss": "she asks"},
+        {"who": "mazen", "ru": "Правда. И я не уйду, пока ты не ответишь.", "en": "True. And I will not leave until you answer.", "gloss": "he stays"},
+        {"who": "masha", "ru": "Я подумаю. Не «нет» — подумаю.", "en": "I will think about it. Not 'no' — I will think.", "gloss": "she needs time"}
+      ]
+    },
+    {
+      "id": "challenge-starts",
+      "bg": "art/bg-father-suite.png",
+      "beats": [
+        {"who": "father", "ru": "Ты хочешь мою дочь. Условие одно: говори по-русски. Не переводи — говори.", "en": "You want my daughter. One condition: speak Russian. Do not translate — speak.", "gloss": "the challenge"},
+        {"who": "father", "ru": "Прошедшее время — время сделанного. Начни с него.", "en": "The past tense is the tense of what is done. Begin with it.", "gloss": "protocol 1"},
+        {"who": "masha", "ru": "Он серьёзно. Но он уважает тех, кто действительно учится. Я помогу.", "en": "He is serious. But he respects those who truly learn. I will help.", "gloss": "masha helps"},
+        {"who": "father", "ru": "Протокол первый. Прошедшее время: род и число. Четыре окончания. Начинай.", "en": "Protocol one. Past tense: gender and number. Four endings. Begin.", "gloss": "game starts"}
+      ]
+    }
+  ],
+  "difficulty": {
+    "easy":   {"mode": "chill",  "label_ru": "ЛЕГКО",   "label_en": "easy",   "hints": true,  "desc": "Медленно, подсказки включены, стопка 8."},
+    "medium": {"mode": "purist", "label_ru": "СРЕДНЕ", "label_en": "medium", "hints": true,  "desc": "Базовый протокол, стопка 6."},
+    "hard":   {"mode": "hard",   "label_ru": "СЛОЖНО", "label_en": "hard",   "hints": false, "desc": "Быстро, без подсказок, больше ошибок-приманок."}
+  }
+}
